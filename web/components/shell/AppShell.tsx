@@ -45,6 +45,7 @@ import {
 } from "./Rail";
 import {RAIL_PANEL_ID} from "./rail-config";
 import {PanelSurface} from "./PanelSurface";
+import {FeedCategoryFilterProvider} from "@/features/posts/FeedCategoryFilterContext";
 
 type Props = {
   children: React.ReactNode;
@@ -193,9 +194,10 @@ function AppShellInner({
 
   const dataRail = rail.dataRail;
   const socialW = rail.railWidthPx;
+  const onFeed =
+    pathname === "/feed" || pathname.startsWith("/feed/");
 
-  return (
-    <PageHeaderProvider role={role}>
+  const shell = (
       <div
         className={[
           "nabbi-shell nabbi-shell--frame",
@@ -308,6 +310,15 @@ function AppShellInner({
           />
         ) : null}
       </div>
+  );
+
+  return (
+    <PageHeaderProvider role={role}>
+      {onFeed ? (
+        <FeedCategoryFilterProvider>{shell}</FeedCategoryFilterProvider>
+      ) : (
+        shell
+      )}
     </PageHeaderProvider>
   );
 }

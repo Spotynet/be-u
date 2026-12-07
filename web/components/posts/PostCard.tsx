@@ -1,61 +1,127 @@
 "use client";
 
-import {useState} from "react";
+import {
+  memo,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
+import {
+  BookmarkIcon,
+  ChatBubbleOvalLeftIcon,
+  HeartIcon,
+  ShareIcon,
+} from "@heroicons/react/24/outline";
+import {BookmarkIcon as BookmarkSolidIcon} from "@heroicons/react/24/solid";
+import {HeartIcon as HeartSolidIcon} from "@heroicons/react/24/solid";
 import {ContentActions} from "@/components/moderation/ContentActions";
+import {Avatar} from "@/components/ui/Avatar";
+import {FeedMedia} from "@/components/feed/FeedMedia";
 import {useAuth} from "@/features/auth/hooks/useAuth";
+import {useToast} from "@/components/ui/Toast";
 import {loginHref} from "@/lib/authGate";
 import {
+  formatCompactCount,
   postAuthorAvatar,
   postAuthorName,
   postAuthorProfileId,
+  postAuthorRoleLabel,
   postAuthorUserId,
+  postCreatedAt,
   postMediaUrls,
+  postRelativeTime,
 } from "@/lib/posts";
 
+const FeedComments = dynamic(
+  () =>
+    import("@/components/feed/FeedComments").then((m) => m.FeedComments),
+  {ssr: false},
+);
 
-function typeLabel(raw?: string | null): string {
-  const t = (raw || "post").toString().toLowerCase();
-  if (t.includes("before")) return "Antes / Después";
-  if (t.includes("carousel")) return "Carrusel";
-  if (t.includes("mosaic")) return "Mosaico";
-  if (t.includes("photo") || t.includes("image")) return "Foto";
-  if (t.includes("video")) return "Video";
-  if (t.includes("review")) return "Reseña";
-  return t.charAt(0).toUpperCase() + t.slice(1);
+function renderCaption(text: string) {
+  const parts = text.split(/(#[\wÀ-ÿ]+)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("#")) {
+      return (
+        <span key={i} className="nabbi-feed-caption__tag">
+          {part}
+        </span>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
 
-export function PostCard({
-  post,
-  onLike,
-  onBlocked,
-}: {
+type Props = {
   post: any;
   onLike?: (id: number) => Promise<void> | void;
+  onSave?: (id: number) => Promise<void> | void;
   onBlocked?: (userId: number) => void;
-}) {
-  const {isAuthenticated} = useAuth();
+  priority?: boolean;
+  onCommentsCount?: (id: number, count: number) => void;
+};
+
+function PostCardInner({
+  post,
+  onLike,
+  onSave,
+  onBlocked,
+  priority = false,
+  onCommentsCount,
+}: Props) {
+  const {isAuthenticated, user} = useAuth();
   const router = useRouter();
-  const urls = postMediaUrls(post);
-  const [slide, setSlide] = useState(0);
+  const toast = useToast();
+  const nameId = useId();
+  const commentBtnRef = useRef<HTMLButtonElement | null>(null);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
   const [liking, setLiking] = useState(false);
-  const [imgFailed, setImgFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [liked, setLiked] = useState(!!post.user_has_liked);
+  const [saved, setSaved] = useState(!!post.user_has_saved);
+  const [likes, setLikes] = useState(Number(post.likes_count) || 0);
+  const [commentsCount, setCommentsCount] = useState(
+    Number(post.comments_count) || 0,
+  );
+  /* Open section by default when the post already has comments (collapsed = 3). */
+  const [commentsOpen, setCommentsOpen] = useState(
+    () => (Number(post.comments_count) || 0) > 0,
+  );
+  const [commentsExpanded, setCommentsExpanded] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(false);
+  const [needsClamp, setNeedsClamp] = useState(false);
+
+  const urls = postMediaUrls(post);
+  const hasMedia = urls.length > 0;
   const authorName = postAuthorName(post);
   const profileId = postAuthorProfileId(post);
   const authorUserId = postAuthorUserId(post);
-  const caption = post.content || post.caption || "";
-  const liked = !!post.user_has_liked;
+  const caption = String(post.content || post.caption || "");
   const avatar = postAuthorAvatar(post);
-  const activeUrl = urls[Math.min(slide, Math.max(urls.length - 1, 0))];
-  const showMedia = Boolean(activeUrl) && !imgFailed;
+  const roleLabel = postAuthorRoleLabel(post);
+  const created = postCreatedAt(post);
+  const relative = postRelativeTime(created);
   const profilePath = profileId ? `/profile/${profileId}` : null;
+  const heroText = !hasMedia && caption.length > 0 && caption.length <= 140;
+
+  const measureClamp = useCallback(
+    (node: HTMLParagraphElement | null) => {
+      if (!node || captionOpen) return;
+      setNeedsClamp(node.scrollHeight > node.clientHeight + 1);
+    },
+    [captionOpen],
+  );
 
   const requireLogin = (next: string) => {
     router.push(loginHref(next));
   };
 
-  const openProfile = (e?: React.MouseEvent) => {
+  const openProfile = (e?: MouseEvent) => {
     e?.preventDefault();
     e?.stopPropagation();
     if (!profilePath) return;
@@ -66,53 +132,163 @@ export function PostCard({
     router.push(profilePath);
   };
 
-  const handleLike = async (e: React.MouseEvent) => {
+  const handleLike = async (e: MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!onLike || liking) return;
+    if (!isAuthenticated) {
+      requireLogin("/feed");
+      return;
+    }
+    const prevLiked = liked;
+    const prevCount = likes;
+    setLiked(!prevLiked);
+    setLikes(Math.max(0, prevCount + (prevLiked ? -1 : 1)));
     setLiking(true);
     try {
       await onLike(post.id);
+    } catch {
+      setLiked(prevLiked);
+      setLikes(prevCount);
     } finally {
       setLiking(false);
     }
   };
 
+  const handleSave = async (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onSave || saving) return;
+    if (!isAuthenticated) {
+      requireLogin("/feed");
+      return;
+    }
+    const prevSaved = saved;
+    setSaved(!prevSaved);
+    setSaving(true);
+    try {
+      await onSave(post.id);
+    } catch {
+      setSaved(prevSaved);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/post/${post.id}`
+        : `/post/${post.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({title: authorName, url});
+        return;
+      }
+    } catch {
+      /* fall through */
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Enlace copiado");
+    } catch {
+      toast.error("No se pudo copiar el enlace");
+    }
+  };
+
+  const toggleComments = () => {
+    if (!isAuthenticated) {
+      requireLogin(`/post/${post.id}`);
+      return;
+    }
+    setCommentsOpen((v) => {
+      const next = !v;
+      if (!next) {
+        setCommentsExpanded(false);
+        requestAnimationFrame(() => commentBtnRef.current?.focus());
+      } else {
+        requestAnimationFrame(() => commentInputRef.current?.focus());
+      }
+      return next;
+    });
+  };
+
+  const likeLabel = liked
+    ? `Quitar me gusta, ${likes}`
+    : `Me gusta, ${likes}`;
+  const saveLabel = saved
+    ? "Quitar de guardados"
+    : "Guardar publicación";
+
+  const cardClass = hasMedia
+    ? "nabbi-feed-card nabbi-feed-card--media"
+    : "nabbi-feed-card nabbi-feed-card--text";
+
+  const captionClass = [
+    "nabbi-feed-caption",
+    captionOpen ? "" : "is-clamp",
+    heroText ? "is-hero" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const likeZoneClass = liked
+    ? "nabbi-feed-abar__zone nabbi-feed-abar__zone--like is-liked"
+    : "nabbi-feed-abar__zone nabbi-feed-abar__zone--like";
+  const saveZoneClass = saved
+    ? "nabbi-feed-abar__zone nabbi-feed-abar__zone--save is-saved"
+    : "nabbi-feed-abar__zone nabbi-feed-abar__zone--save";
+
   return (
-    <article
-      className="overflow-hidden rounded-[var(--r-card)] border border-card-border bg-card shadow-card">
-      <div className="flex items-center gap-3 px-3.5 py-3">
+    <article className={cardClass} aria-labelledby={nameId}>
+      <header className="nabbi-feed-card__head">
         <button
           type="button"
           onClick={openProfile}
-          className={[
-            "h-10 w-10 shrink-0 rounded-full border-0 p-0 ring-2 ring-primary-light",
-            avatar ? "" : "bg-gradient-to-br from-primary to-primary-dark",
-            profilePath ? "cursor-pointer" : "cursor-default",
-          ].join(" ")}
-          style={
-            avatar
-              ? {background: `center/cover url(${avatar})`}
-              : undefined
+          className="border-0 bg-transparent p-0"
+          aria-label={
+            profilePath ? `Ver perfil de ${authorName}` : undefined
           }
-          aria-label={profilePath ? `Ver perfil de ${authorName}` : undefined}
-        />
-        <div className="min-w-0 flex-1">
+          disabled={!profilePath}>
+          <Avatar
+            src={avatar}
+            name={authorName}
+            size="feed"
+            className="nabbi-feed-av"
+          />
+        </button>
+        <div className="min-w-0">
           {profilePath ? (
-            <button
-              type="button"
-              onClick={openProfile}
-              className="block w-full truncate border-0 bg-transparent p-0 text-left text-[14px] font-extrabold text-foreground">
+            <Link
+              id={nameId}
+              href={profilePath}
+              className="nabbi-feed-card__name"
+              onClick={(e) => {
+                if (!isAuthenticated) {
+                  e.preventDefault();
+                  requireLogin(profilePath);
+                }
+              }}>
               {authorName}
-            </button>
+            </Link>
           ) : (
-            <span className="block truncate text-[14px] font-extrabold text-foreground">
+            <h3 id={nameId} className="nabbi-feed-card__name">
               {authorName}
-            </span>
+            </h3>
           )}
-          <div className="text-[11px] font-bold uppercase tracking-[0.06em] text-foreground-muted">
-            {typeLabel(post.post_type || post.type)}
-          </div>
+          <p className="nabbi-feed-card__meta">
+            {roleLabel ? <span>{roleLabel}</span> : null}
+            {roleLabel && relative ? (
+              <span className="nabbi-feed-card__dot" />
+            ) : null}
+            {created ? (
+              <time
+                dateTime={created}
+                title={new Date(created).toLocaleString("es")}>
+                {relative || new Date(created).toLocaleDateString("es")}
+              </time>
+            ) : null}
+          </p>
         </div>
         <ContentActions
           targetType="post"
@@ -120,114 +296,148 @@ export function PostCard({
           authorUserId={authorUserId}
           loginNext="/feed"
           onBlocked={onBlocked}
+          triggerClassName="nabbi-feed-menu"
+          triggerLabel={`Opciones de la publicación de ${authorName}`}
         />
-      </div>
+      </header>
 
-      <Link
-        href={`/post/${post.id}`}
-        className="block no-underline"
-        style={{color: "inherit"}}>
-        {urls.length > 0 && (
-          <div
-            className="relative bg-[var(--bg-frame)]"
-            style={{aspectRatio: "4 / 5", maxHeight: 520}}>
-            {showMedia ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={activeUrl}
-                alt=""
-                className="h-full w-full object-cover"
-                onError={() => setImgFailed(true)}
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center bg-primary-light text-sm font-bold text-primary">
-                Sin imagen
-              </div>
-            )}
-            {urls.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Anterior"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setImgFailed(false);
-                    setSlide((s) => (s - 1 + urls.length) % urls.length);
-                  }}
-                  className="nabbi-postcard-nav nabbi-postcard-nav--left">
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  aria-label="Siguiente"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setImgFailed(false);
-                    setSlide((s) => (s + 1) % urls.length);
-                  }}
-                  className="nabbi-postcard-nav nabbi-postcard-nav--right">
-                  ›
-                </button>
-                <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5">
-                  {urls.map((_, i) => (
-                    <span
-                      key={i}
-                      className={[
-                        "h-1.5 rounded-full transition-all",
-                        i === slide
-                          ? "w-[18px] bg-secondary"
-                          : "w-1.5 bg-white/55",
-                      ].join(" ")}
-                    />
-                  ))}
-                </div>
-                <div className="absolute right-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white">
-                  {slide + 1}/{urls.length}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {caption ? (
-          <p className="m-0 line-clamp-4 px-3.5 pt-3.5 text-[14px] leading-relaxed text-foreground">
-            {caption}
+      {caption ? (
+        <div className="nabbi-feed-card__caption">
+          <p ref={measureClamp} className={captionClass}>
+            {renderCaption(caption)}
           </p>
-        ) : null}
-      </Link>
+          {needsClamp && !captionOpen ? (
+            <button
+              type="button"
+              className="nabbi-feed-caption__more"
+              onClick={() => setCaptionOpen(true)}>
+              Ver más
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 px-3.5 py-3.5">
+      {hasMedia ? (
+        <div className="nabbi-feed-card__media">
+          <FeedMedia
+            urls={urls}
+            postType={post.post_type || post.type}
+            authorName={authorName}
+            alt={post.alt_text || post.media?.[0]?.caption}
+            priority={priority}
+          />
+        </div>
+      ) : null}
+
+      <div
+        className="nabbi-feed-abar"
+        role="group"
+        aria-label="Acciones de la publicación">
         <button
           type="button"
-          onClick={handleLike}
+          className={likeZoneClass}
+          aria-pressed={liked}
+          aria-label={likeLabel}
           disabled={liking}
-          className={[
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[13px] font-extrabold transition-colors disabled:opacity-60",
-            liked
-              ? "bg-error-light text-error"
-              : "bg-background-secondary text-foreground-secondary",
-          ].join(" ")}>
-          <span aria-hidden>{liked ? "♥" : "♡"}</span>
-          {post.likes_count ?? 0}
+          onClick={handleLike}>
+          {liked ? (
+            <HeartSolidIcon className="nabbi-feed-abar__icon" aria-hidden />
+          ) : (
+            <HeartIcon className="nabbi-feed-abar__icon" aria-hidden />
+          )}
+          {likes > 0 ? (
+            <span className="nabbi-feed-abar__count">
+              {formatCompactCount(likes)}
+            </span>
+          ) : null}
         </button>
 
-        <Link
-          href={`/post/${post.id}`}
-          className="inline-flex items-center rounded-full bg-background-secondary px-3 py-2 text-[13px] font-extrabold text-foreground-secondary no-underline">
-          Comentarios
-          {post.comments_count != null ? ` · ${post.comments_count}` : ""}
-        </Link>
+        <button
+          ref={commentBtnRef}
+          type="button"
+          className="nabbi-feed-abar__zone nabbi-feed-abar__zone--comment"
+          aria-expanded={commentsOpen}
+          aria-label={`Comentar la publicación de ${authorName}${
+            commentsCount ? `, ${commentsCount}` : ""
+          }`}
+          onClick={toggleComments}>
+          <ChatBubbleOvalLeftIcon
+            className="nabbi-feed-abar__icon"
+            aria-hidden
+          />
+          {commentsCount > 0 ? (
+            <span className="nabbi-feed-abar__count">
+              {formatCompactCount(commentsCount)}
+            </span>
+          ) : null}
+          <span className="nabbi-feed-abar__prompt">
+            Escribe un comentario
+          </span>
+        </button>
 
-        {profilePath ? (
-          <button
-            type="button"
-            onClick={openProfile}
-            className="nabbi-btn nabbi-btn-accent ml-auto !px-3.5 !py-2 !text-[13px]">
-            Reservar
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className={saveZoneClass}
+          aria-pressed={saved}
+          aria-label={saveLabel}
+          disabled={saving || !onSave}
+          onClick={handleSave}>
+          {saved ? (
+            <BookmarkSolidIcon className="nabbi-feed-abar__icon" aria-hidden />
+          ) : (
+            <BookmarkIcon className="nabbi-feed-abar__icon" aria-hidden />
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="nabbi-feed-abar__zone nabbi-feed-abar__zone--share"
+          aria-label={`Compartir la publicación de ${authorName}`}
+          onClick={handleShare}>
+          <ShareIcon className="nabbi-feed-abar__icon" aria-hidden />
+        </button>
+      </div>
+
+      <div className="nabbi-feed-card__comments">
+        <FeedComments
+          postId={post.id}
+          open={commentsOpen}
+          expanded={commentsExpanded}
+          onExpandedChange={setCommentsExpanded}
+          initialCount={commentsCount}
+          authorName={authorName}
+          currentUser={{
+            name:
+              [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
+              user?.username ||
+              "Tú",
+            avatar: user?.profilePicture,
+          }}
+          inputRef={commentInputRef}
+          onCountDelta={(d) => {
+            setCommentsCount((c) => {
+              const next = Math.max(0, c + d);
+              onCommentsCount?.(post.id, next);
+              return next;
+            });
+          }}
+        />
       </div>
     </article>
   );
 }
 
+function propsEqual(a: Props, b: Props) {
+  return (
+    a.post?.id === b.post?.id &&
+    a.priority === b.priority &&
+    a.post?.likes_count === b.post?.likes_count &&
+    a.post?.user_has_liked === b.post?.user_has_liked &&
+    a.post?.user_has_saved === b.post?.user_has_saved &&
+    a.post?.comments_count === b.post?.comments_count &&
+    a.post?.content === b.post?.content &&
+    a.post?.caption === b.post?.caption
+  );
+}
+
+export const PostCard = memo(PostCardInner, propsEqual);

@@ -1,0 +1,64 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "version": "1.0.0",
+    "copyright": "2026 Spotynet S.A. de C.V.",
+    "categories": ["LIFESTYLE", "HEALTH_AND_FITNESS"],
+    "advisory": {
+      "alcoholTobaccoOrDrugUseOrReferences": "NONE",
+      "contests": "NONE",
+      "gambling": false,
+      "gamblingSimulated": "NONE",
+      "horrorOrFearThemes": "NONE",
+      "matureOrSuggestiveThemes": "NONE",
+      "medicalOrTreatmentInformation": "NONE",
+      "profanityOrCrudeHumor": "NONE",
+      "sexualContentGraphicAndNudity": "NONE",
+      "sexualContentOrNudity": "NONE",
+      "violenceCartoonOrFantasy": "NONE",
+      "violenceRealistic": "NONE",
+      "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+      "unrestrictedWebAccess": false,
+      "kidsAgeBand": null,
+      "ageRatingOverride": "SEVENTEEN_PLUS",
+      "koreaAgeRatingOverride": "NINETEEN_PLUS"
+    },
+    "info": {
+      "es-MX": {
+        "title": "nabbi",
+        "subtitle": "Reserva belleza y bienestar",
+        "promoText": "Encuentra y reserva servicios de belleza, bienestar y mascotas cerca de ti.",
+        "description": "nabbi conecta a personas que buscan servicios con profesionales y negocios que los ofrecen. Reserva citas de belleza, bienestar y cuidado de mascotas, explora lugares cerca de ti y guarda tus favoritos.\n\nCon nabbi puedes:\n- Buscar servicios y profesionales cerca de tu ubicación\n- Ver perfiles, fotos, reseñas y disponibilidad\n- Reservar citas y darles seguimiento\n- Publicar y guardar contenido\n- Reportar o bloquear contenido y cuentas\n- Eliminar tu cuenta y tus datos desde la app\n\nnabbi es solo para mayores de 18 años. Los pagos de servicios presenciales los procesa un proveedor externo. nabbi no vende productos digitales dentro de la app.",
+        "keywords": [
+          "reservas",
+          "belleza",
+          "bienestar",
+          "mascotas",
+          "citas",
+          "spa",
+          "estetica",
+          "servicios"
+        ],
+        "releaseNotes": "Primera versión de nabbi.",
+        "marketingUrl": "https://nabbi.app",
+        "supportUrl": "https://nabbi.app/contacto",
+        "privacyPolicyUrl": "https://nabbi.app/aviso-de-privacidad",
+        "privacyChoicesUrl": "https://nabbi.app/aviso-de-privacidad"
+      }
+    },
+    "release": {
+      "automaticRelease": false,
+      "phasedRelease": false
+    },
+    "review": {
+      "firstName": "",
+      "lastName": "",
+      "email": "",
+      "phone": "",
+      "demoUsername": "",
+      "demoPassword": "",
+      "demoRequired": true,
+      "notes": "nabbi is a marketplace for in-person services (beauty, wellness, and pet care) in Mexico. It does not sell digital goods. Appointment payments are processed by Stripe for real-world services.\n\nSign-in on iPhone is an email one-time code (Enviar código), Sign in with Apple, or Google. The app has no password field.\n\nAccount deletion: Perfil, then Privacidad y Seguridad, then Eliminar cuenta. This permanently deletes the account.\n\nPosts and reviews can be reported or blocked from the content menu. Reports are reviewed within 24 hours.\n\nLocation is used only after permission, to show nearby services. Camera and photo library are used only to attach photos to posts.\n\nPrivacy policy: https://nabbi.app/aviso-de-privacidad\nTerms: https://nabbi.app/terminos-y-condiciones\n\nThe service is for people 18 and older."
+    }
+  }
+}

@@ -34,6 +34,8 @@ type Props = {
   onExpandedChange?: (expanded: boolean) => void;
   allowExpand?: boolean;
   dockedPopup?: boolean;
+  /** Left filter panel chrome width (wide tier); 0 when collapsed. */
+  leftChromePx?: number;
 };
 
 export function ExploreMapPane({
@@ -45,6 +47,7 @@ export function ExploreMapPane({
   onExpandedChange,
   allowExpand = true,
   dockedPopup = false,
+  leftChromePx = 0,
 }: Props) {
   const selectedId = useExploreSelectedId();
   const hoveredId = useExploreHoveredId();
@@ -122,6 +125,7 @@ export function ExploreMapPane({
         onExpandedChange={onExpandedChange}
         allowExpand={allowExpand}
         dockedPopup={dockedPopup}
+        leftChromePx={leftChromePx}
         /* Zone pill only for map-area browse; search empty uses bottom banner. */
         emptyResults={
           !api.loading &&

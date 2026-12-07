@@ -17,6 +17,7 @@ import {SearchBar, useSearchChrome} from "./SearchBar";
 import {usePageHeaderResolved} from "./usePageHeader";
 import {TopbarButton} from "./TopbarButton";
 import {UserMenu} from "./UserMenu";
+import {FeedCategoryDropdown} from "@/components/feed/FeedCategoryDropdown";
 
 /** CLIENT desktop dark frame bar — only when CLIENT_USES_SIDEBAR=false. */
 export function ClientFrameBar({
@@ -114,7 +115,7 @@ export function ClientFrameBar({
 
 /**
  * In-panel topbar (sidebar / web layouts).
- * Left: page title. Right: search + Centro social toggle.
+ * Left: page title (+ feed category dropdown). Right: search + Centro social toggle.
  * Overlay chrome mounts only when `mountOverlays`.
  */
 export function PanelTopbar({
@@ -122,7 +123,8 @@ export function PanelTopbar({
 }: {
   mountOverlays?: boolean;
 } = {}) {
-  const {title, pageOwnsTitle} = usePageHeaderResolved();
+  const {title, pageOwnsTitle, headerInView, headerChrome, label} =
+    usePageHeaderResolved();
   const {searchActive} = useSearchChrome();
   const rail = useRailOptional();
   const [scrolled, setScrolled] = useState(false);
@@ -130,6 +132,18 @@ export function PanelTopbar({
   const topbarRef = useRef<HTMLDivElement | null>(null);
   const clusterRestRef = useRef<HTMLDivElement | null>(null);
   const pageTitle = title || "nabbi";
+  /**
+   * Page-owned h1 (PageHeaderRow): do not repeat the title in the topbar while
+   * the page header is visible. Show condensed title only after it scrolls away.
+   */
+  const showTopbarPageTitle = pageOwnsTitle
+    ? Boolean(title && headerChrome === "compact" && !headerInView)
+    : Boolean(title);
+  const topbarTrailLabel = showTopbarPageTitle
+    ? pageTitle
+    : label && label !== "Nabbi"
+      ? label
+      : "";
 
   useEffect(() => {
     const el = sentinelRef.current;
@@ -173,14 +187,26 @@ export function PanelTopbar({
         <div className="nabbi-breadcrumb-bar__trail">
           {!pageOwnsTitle && title ? (
             <h1 className="nabbi-breadcrumb-bar__current">{pageTitle}</h1>
+          ) : topbarTrailLabel ? (
+            <span
+              className={
+                showTopbarPageTitle
+                  ? "nabbi-breadcrumb-bar__current"
+                  : "nabbi-breadcrumb-bar__current nabbi-breadcrumb-bar__current--quiet"
+              }>
+              {topbarTrailLabel}
+            </span>
           ) : (
-            <span className="nabbi-breadcrumb-bar__current">{pageTitle}</span>
+            <span className="nabbi-breadcrumb-bar__current nabbi-breadcrumb-bar__current--quiet">
+              nabbi
+            </span>
           )}
         </div>
 
         <div className="nabbi-breadcrumb-bar__actions nabbi-topbar-cluster">
           {mountOverlays ? (
             <>
+              <FeedCategoryDropdown className="nabbi-feed-cat-slot--topbar" />
               <SearchBar variant="desktop" />
               <div
                 ref={clusterRestRef}
@@ -216,9 +242,24 @@ export function MobileChromeHeader({
 }) {
   const {user, isAuthenticated} = useAuth();
   const {mobileSearchOpen} = useSearchChrome();
-  const {title: pageTitle} = usePageHeaderResolved();
+  const {
+    title: pageTitle,
+    pageOwnsTitle,
+    headerInView,
+    headerChrome,
+    label,
+  } = usePageHeaderResolved();
   const rail = useRailOptional();
   const homeHref = isAuthenticated ? homePathForRole(user?.role) : "/";
+  const showMobilePageTitle = pageOwnsTitle
+    ? Boolean(pageTitle && headerChrome === "compact" && !headerInView)
+    : Boolean(pageTitle);
+  const mobileTrail =
+    showMobilePageTitle
+      ? pageTitle
+      : label && label !== "Nabbi"
+        ? label
+        : "nabbi";
 
   return (
     <header className="z-shell-chrome relative sticky top-0 border-b border-card-border bg-background/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
@@ -261,10 +302,13 @@ export function MobileChromeHeader({
         {isAuthenticated && showMenuButton ? (
           <span
             className={[
-              "min-w-0 flex-1 truncate text-[15px] font-bold text-foreground",
+              "min-w-0 flex-1 truncate text-[15px] font-bold",
+              showMobilePageTitle
+                ? "text-foreground"
+                : "text-foreground-secondary",
               mobileSearchOpen ? "invisible" : "",
             ].join(" ")}>
-            {pageTitle || "nabbi"}
+            {mobileTrail || "nabbi"}
           </span>
         ) : (
           <BrandLockup
@@ -289,6 +333,9 @@ export function MobileChromeHeader({
                 ? "nabbi-mobile-search-row absolute inset-0 z-10 bg-background pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]"
                 : "ml-auto shrink-0",
             ].join(" ")}>
+            {!mobileSearchOpen ? (
+              <FeedCategoryDropdown className="nabbi-feed-cat-slot--mobile" />
+            ) : null}
             <SearchBar
               variant="mobile"
               className={mobileSearchOpen ? "w-full min-w-0 flex-1" : undefined}

@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
+import {StarIcon} from "@heroicons/react/20/solid";
 import {
   HeartIcon as HeartOutline,
 } from "@heroicons/react/24/outline";
 import {HeartIcon as HeartSolid} from "@heroicons/react/24/solid";
-import {ResultCard, type ExploreResult} from "@/components/explore/ResultCard";
 import type {Favorite} from "../hooks/useFavorites";
 
 type Props = {
@@ -16,17 +17,20 @@ type Props = {
   className?: string;
 };
 
-function toExploreResult(f: Favorite): ExploreResult {
-  const cats = f.favorite_specialty
-    ? [f.favorite_specialty].filter(Boolean)
-    : [];
-  return {
-    id: f.public_profile_id || f.content_object_id || f.id,
-    name: f.favorite_name || `Favorito #${f.content_object_id}`,
-    profile_type: f.favorite_type,
-    category: cats.length ? cats : undefined,
-    rating: f.favorite_rating ?? null,
-  };
+function typeLabel(t?: string): "Profesional" | "Lugar" | null {
+  if (!t) return null;
+  const u = t.toUpperCase();
+  if (u === "PLACE") return "Lugar";
+  if (u === "PROFESSIONAL") return "Profesional";
+  return null;
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("");
 }
 
 function profileHref(f: Favorite): string {
@@ -35,7 +39,7 @@ function profileHref(f: Favorite): string {
 }
 
 /**
- * Explore-aligned card + favorite heart toggle (top-right, 40px).
+ * Square profile-photo tile for Favoritos › Perfiles.
  */
 export function FavoriteCard({
   favorite,
@@ -44,46 +48,84 @@ export function FavoriteCard({
   toggling = false,
   className = "",
 }: Props) {
-  const result = toExploreResult(favorite);
-  const name = result.name || "Favorito";
+  const title =
+    favorite.favorite_name || `Favorito #${favorite.content_object_id}`;
+  const cover = favorite.favorite_image || null;
+  const type = typeLabel(favorite.favorite_type);
+  const rating = favorite.favorite_rating;
+  const city = favorite.favorite_city;
+  const href = profileHref(favorite);
+  const meta = [type, city].filter(Boolean).join(" · ");
 
   return (
-    <div className={["relative h-full", className].filter(Boolean).join(" ")}>
-      <ResultCard
-        result={result}
-        variant="tile"
-        href={profileHref(favorite)}
-        className="h-full"
-      />
-      {onToggle ? (
-        <button
-          type="button"
-          disabled={toggling}
-          aria-pressed={saved}
-          aria-label={
-            saved
-              ? `Quitar ${name} de favoritos`
-              : `Guardar ${name} en favoritos`
-          }
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onToggle();
-          }}
-          className={[
-            "absolute right-2 top-2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full",
-            "border border-card-border bg-card/95 text-foreground shadow-card",
-            "hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
-            "disabled:opacity-60",
-            saved ? "text-error" : "text-foreground-muted",
-          ].join(" ")}>
-          {saved ? (
-            <HeartSolid className="h-5 w-5" aria-hidden />
+    <article
+      className={["nabbi-fav-profile", className].filter(Boolean).join(" ")}>
+      <div className="nabbi-fav-profile__media">
+        <Link
+          href={href}
+          className="nabbi-fav-profile__link"
+          aria-label={`Ver perfil de ${title}`}>
+          {cover ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={cover}
+              alt={title}
+              className="nabbi-fav-profile__img"
+              loading="lazy"
+              decoding="async"
+            />
           ) : (
-            <HeartOutline className="h-5 w-5" aria-hidden />
+            <div className="nabbi-fav-profile__fallback" aria-hidden>
+              {initials(title) || "·"}
+            </div>
           )}
-        </button>
-      ) : null}
-    </div>
+        </Link>
+
+        {onToggle ? (
+          <button
+            type="button"
+            disabled={toggling}
+            aria-pressed={saved}
+            aria-label={
+              saved
+                ? `Quitar ${title} de favoritos`
+                : `Guardar ${title} en favoritos`
+            }
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onToggle();
+            }}
+            className={
+              saved
+                ? "nabbi-fav-profile__fav is-on"
+                : "nabbi-fav-profile__fav"
+            }>
+            {saved ? (
+              <HeartSolid className="h-4 w-4" aria-hidden />
+            ) : (
+              <HeartOutline className="h-4 w-4" aria-hidden />
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      <div className="nabbi-fav-profile__meta">
+        <div className="nabbi-fav-profile__title-row">
+          <Link href={href} className="nabbi-fav-profile__name">
+            {title}
+          </Link>
+          {rating != null &&
+          !Number.isNaN(Number(rating)) &&
+          Number(rating) > 0 ? (
+            <span className="nabbi-fav-profile__rating">
+              <StarIcon className="h-3 w-3 text-secondary" aria-hidden />
+              {Number(rating).toFixed(1)}
+            </span>
+          ) : null}
+        </div>
+        {meta ? <p className="nabbi-fav-profile__sub">{meta}</p> : null}
+      </div>
+    </article>
   );
 }

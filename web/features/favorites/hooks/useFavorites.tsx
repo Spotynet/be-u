@@ -3,14 +3,25 @@
 import {useCallback, useEffect, useRef, useState} from "react";
 import {favoriteApi, errorUtils} from "@/lib/api";
 
-export type FavoriteContentType = "professionalprofile" | "placeprofile";
+export type FavoriteContentType =
+  | "professionalprofile"
+  | "placeprofile"
+  | "post";
+
+export type FavoriteKind = "profile" | "post";
 
 export interface Favorite {
   id: number;
   favorite_name: string;
-  favorite_type: "PROFESSIONAL" | "PLACE";
+  favorite_type: "PROFESSIONAL" | "PLACE" | "POST";
   favorite_specialty?: string;
   favorite_rating?: number;
+  favorite_city?: string | null;
+  favorite_image?: string | null;
+  favorite_caption?: string | null;
+  favorite_author_name?: string | null;
+  favorite_author_photo?: string | null;
+  favorite_author_public_profile_id?: number | null;
   content_object_id: number;
   public_profile_id?: number | null;
   created_at?: string;
@@ -21,16 +32,18 @@ const PAGE_SIZE = 24;
 
 function toFavoriteType(
   contentType: FavoriteContentType,
-): "PROFESSIONAL" | "PLACE" {
-  return contentType === "professionalprofile" ? "PROFESSIONAL" : "PLACE";
+): Favorite["favorite_type"] {
+  if (contentType === "professionalprofile") return "PROFESSIONAL";
+  if (contentType === "placeprofile") return "PLACE";
+  return "POST";
 }
 
 function toContentType(
-  favoriteType: "PROFESSIONAL" | "PLACE",
+  favoriteType: Favorite["favorite_type"],
 ): FavoriteContentType {
-  return favoriteType === "PROFESSIONAL"
-    ? "professionalprofile"
-    : "placeprofile";
+  if (favoriteType === "PROFESSIONAL") return "professionalprofile";
+  if (favoriteType === "PLACE") return "placeprofile";
+  return "post";
 }
 
 function normalizeList(data: unknown): Favorite[] {
@@ -42,7 +55,8 @@ function normalizeList(data: unknown): Favorite[] {
   return [];
 }
 
-function broadcastChange() {
+/** Notify other Favoritos / feed listeners that the set changed. */
+export function broadcastFavoritesChange() {
   try {
     const bc = new BroadcastChannel(CHANNEL);
     bc.postMessage({type: "changed"});
@@ -60,6 +74,8 @@ export type UseFavoritesOptions = {
   autoLoad?: boolean;
   /** When true, request paginated pages (page_size). */
   paginated?: boolean;
+  /** Server filter: profiles (pro+place) or posts. */
+  kind?: FavoriteKind;
 };
 
 /**
@@ -69,6 +85,7 @@ export type UseFavoritesOptions = {
 export function useFavorites(options?: UseFavoritesOptions) {
   const autoLoad = options?.autoLoad !== false;
   const paginated = options?.paginated === true;
+  const kind = options?.kind;
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(autoLoad);
@@ -90,10 +107,15 @@ export function useFavorites(options?: UseFavoritesOptions) {
       setError(null);
       try {
         const page = append ? pageRef.current + 1 : 1;
-        const params = paginated
-          ? {page, page_size: PAGE_SIZE}
-          : undefined;
-        const res = await favoriteApi.getFavorites(params);
+        const params: Record<string, string | number> = {};
+        if (paginated) {
+          params.page = page;
+          params.page_size = PAGE_SIZE;
+        }
+        if (kind) params.kind = kind;
+        const res = await favoriteApi.getFavorites(
+          Object.keys(params).length ? params : undefined,
+        );
         const rows = normalizeList(res.data);
         const total =
           res.data &&
@@ -129,7 +151,6 @@ export function useFavorites(options?: UseFavoritesOptions) {
           setError(null);
           setHasMore(false);
           if (process.env.NODE_ENV === "development" && status === 404) {
-            // TODO(backend): favorites list endpoint missing
             console.info("[favorites] endpoint 404 — showing empty state");
           }
         } else {
@@ -145,7 +166,7 @@ export function useFavorites(options?: UseFavoritesOptions) {
         setLoadingMore(false);
       }
     },
-    [paginated],
+    [paginated, kind],
   );
 
   const loadMore = useCallback(async () => {
@@ -210,10 +231,18 @@ export function useFavorites(options?: UseFavoritesOptions) {
           content_type: contentType,
           object_id: objectId,
         });
-        broadcastChange();
+        broadcastFavoritesChange();
         if (!existing && res.data?.is_favorited && res.data?.favorite) {
-          setFavorites((prev) => [res.data.favorite as Favorite, ...prev]);
-          setCount((c) => c + 1);
+          const created = res.data.favorite as Favorite;
+          const matchesKind =
+            !kind ||
+            (kind === "post"
+              ? created.favorite_type === "POST"
+              : created.favorite_type !== "POST");
+          if (matchesKind) {
+            setFavorites((prev) => [created, ...prev]);
+            setCount((c) => c + 1);
+          }
         } else if (!existing) {
           await load();
         }
@@ -224,7 +253,7 @@ export function useFavorites(options?: UseFavoritesOptions) {
         throw err;
       }
     },
-    [load],
+    [load, kind],
   );
 
   /**
@@ -242,7 +271,7 @@ export function useFavorites(options?: UseFavoritesOptions) {
 
       try {
         await favoriteApi.removeFavorite(favoriteId);
-        broadcastChange();
+        broadcastFavoritesChange();
         return removed;
       } catch (err) {
         setFavorites(snapshot);
@@ -269,7 +298,7 @@ export function useFavorites(options?: UseFavoritesOptions) {
       return [created, ...prev];
     });
     setCount((c) => c + 1);
-    broadcastChange();
+    broadcastFavoritesChange();
     return created;
   }, []);
 
@@ -277,7 +306,7 @@ export function useFavorites(options?: UseFavoritesOptions) {
     await favoriteApi.removeFavorite(favoriteId);
     setFavorites((prev) => prev.filter((f) => f.id !== favoriteId));
     setCount((c) => Math.max(0, c - 1));
-    broadcastChange();
+    broadcastFavoritesChange();
   }, []);
 
   return {

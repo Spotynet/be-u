@@ -2,21 +2,22 @@
 
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {usePathname, useRouter, useSearchParams} from "next/navigation";
-import {HeartIcon} from "@heroicons/react/24/outline";
+import {
+  BookmarkIcon,
+  HeartIcon,
+} from "@heroicons/react/24/outline";
 import {Badge} from "@/components/ui/Badge";
 import {ChipRow} from "@/components/ui/ChipRow";
-import {CustomDropdown} from "@/components/ui/CustomDropdown";
 import {EmptyState} from "@/components/ui/EmptyState";
 import {FilterChip} from "@/components/ui/FilterChip";
-import {
-  PageHeaderRow,
-  StackLayout,
-  ToolbarListCard,
-} from "@/components/layout";
+import {Tabs} from "@/components/ui/Tabs";
+import {PageHeaderRow, StackLayout} from "@/components/layout";
 import {useToast} from "@/components/ui/Toast";
 import {usePageHeader} from "@/components/shell/usePageHeader";
 import {FavoriteCard} from "./components/FavoriteCard";
 import {FavoriteSkeleton} from "./components/FavoriteSkeleton";
+import {SavedPostSkeleton} from "./components/SavedPostSkeleton";
+import {SavedPostTile} from "./components/SavedPostTile";
 import {
   useFavorites,
   type Favorite,
@@ -24,6 +25,7 @@ import {
 
 type TypeFilter = "" | "PROFESSIONAL" | "PLACE";
 type SortId = "recent" | "rating";
+type TabId = "perfiles" | "publicaciones";
 
 const TYPE_OPTS: {id: TypeFilter; label: string}[] = [
   {id: "", label: "Todos"},
@@ -43,8 +45,13 @@ export function FavoritesPage() {
   const searchParams = useSearchParams();
   const toast = useToast();
   const liveRef = useRef<HTMLSpanElement | null>(null);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const profileSentinelRef = useRef<HTMLDivElement | null>(null);
+  const postSentinelRef = useRef<HTMLDivElement | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
+
+  const tabParam = searchParams.get("tab");
+  const tab: TabId =
+    tabParam === "publicaciones" ? "publicaciones" : "perfiles";
 
   const typeParam = (searchParams.get("type") || "").toUpperCase();
   const typeFilter: TypeFilter =
@@ -52,18 +59,8 @@ export function FavoritesPage() {
   const sortParam = searchParams.get("sort") || "recent";
   const sort: SortId = sortParam === "rating" ? "rating" : "recent";
 
-  const {
-    favorites,
-    count,
-    loading,
-    loadingMore,
-    hasMore,
-    error,
-    load,
-    loadMore,
-    removeFavoriteOptimistic,
-    restoreFavorite,
-  } = useFavorites({paginated: true});
+  const profiles = useFavorites({paginated: true, kind: "profile"});
+  const posts = useFavorites({paginated: true, kind: "post"});
 
   const setParams = useCallback(
     (patch: Record<string, string | null>) => {
@@ -78,8 +75,8 @@ export function FavoritesPage() {
     [pathname, router, searchParams],
   );
 
-  const filtered = useMemo(() => {
-    let rows = favorites;
+  const filteredProfiles = useMemo(() => {
+    let rows = profiles.favorites;
     if (typeFilter) {
       rows = rows.filter((f) => f.favorite_type === typeFilter);
     }
@@ -89,18 +86,30 @@ export function FavoritesPage() {
       );
     }
     return rows;
-  }, [favorites, typeFilter, sort]);
+  }, [profiles.favorites, typeFilter, sort]);
+
+  const totalCount = profiles.count + posts.count;
 
   const announce = (msg: string) => {
     if (liveRef.current) liveRef.current.textContent = msg;
   };
 
-  const onRemove = async (fav: Favorite) => {
+  const onRemove = async (
+    fav: Favorite,
+    api: {
+      removeFavoriteOptimistic: (id: number) => Promise<Favorite | null>;
+      restoreFavorite: (f: Favorite) => Promise<Favorite>;
+    },
+  ) => {
     setTogglingId(fav.id);
     try {
-      const removed = await removeFavoriteOptimistic(fav.id);
+      const removed = await api.removeFavoriteOptimistic(fav.id);
       if (!removed) return;
-      announce(`Quitado ${removed.favorite_name} de favoritos`);
+      const label =
+        removed.favorite_type === "POST"
+          ? removed.favorite_caption || removed.favorite_name
+          : removed.favorite_name;
+      announce(`Quitado ${label} de favoritos`);
       toast.info("Quitado de favoritos", {
         duration: 5000,
         action: {
@@ -108,8 +117,8 @@ export function FavoritesPage() {
           onClick: () => {
             void (async () => {
               try {
-                await restoreFavorite(removed);
-                announce(`${removed.favorite_name} restaurado en favoritos`);
+                await api.restoreFavorite(removed);
+                announce(`${label} restaurado en favoritos`);
               } catch {
                 toast.error("No pudimos restaurar el favorito.");
               }
@@ -126,161 +135,266 @@ export function FavoritesPage() {
   };
 
   useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el || !hasMore) return;
+    if (tab !== "perfiles") return;
+    const el = profileSentinelRef.current;
+    if (!el || !profiles.hasMore) return;
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries[0]?.isIntersecting) void loadMore();
+        if (entries[0]?.isIntersecting) void profiles.loadMore();
       },
       {rootMargin: "200px"},
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [hasMore, loadMore, filtered.length]);
+  }, [tab, profiles.hasMore, profiles.loadMore, filteredProfiles.length]);
+
+  useEffect(() => {
+    if (tab !== "publicaciones") return;
+    const el = postSentinelRef.current;
+    if (!el || !posts.hasMore) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) void posts.loadMore();
+      },
+      {rootMargin: "200px"},
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [tab, posts.hasMore, posts.loadMore, posts.favorites.length]);
 
   const showFilteredEmpty =
-    !loading && !error && favorites.length > 0 && filtered.length === 0;
+    !profiles.loading &&
+    !profiles.error &&
+    profiles.favorites.length > 0 &&
+    filteredProfiles.length === 0;
+
+  const profilesPanel = (
+    <>
+      <div className="nabbi-favorites__filters">
+        <ChipRow
+          aria-label="Filtrar favoritos por tipo"
+          mode="single"
+          bleed={false}
+          surface="background"
+          className="min-w-0">
+          {TYPE_OPTS.map((opt) => (
+            <FilterChip
+              key={opt.id || "all"}
+              label={opt.label}
+              selected={typeFilter === opt.id}
+              selectionRole="radio"
+              onClick={() => setParams({type: opt.id || null})}
+            />
+          ))}
+        </ChipRow>
+        <ChipRow
+          aria-label="Ordenar perfiles"
+          mode="single"
+          bleed={false}
+          surface="background"
+          className="min-w-0">
+          {SORT_OPTS.map((opt) => (
+            <FilterChip
+              key={opt.id}
+              label={opt.label}
+              selected={sort === opt.id}
+              selectionRole="radio"
+              onClick={() =>
+                setParams({
+                  sort: opt.id === "rating" ? "rating" : null,
+                })
+              }
+            />
+          ))}
+        </ChipRow>
+      </div>
+
+      {profiles.loading ? (
+        <div
+          className="nabbi-favorites-profiles"
+          aria-busy="true"
+          aria-label="Cargando perfiles">
+          {Array.from({length: 8}).map((_, i) => (
+            <FavoriteSkeleton key={i} />
+          ))}
+        </div>
+      ) : null}
+
+      {!profiles.loading && profiles.error ? (
+        <div className="nabbi-favorites__error" role="alert">
+          <p className="nabbi-favorites__error-title">
+            No pudimos cargar tus perfiles guardados.
+          </p>
+          <p className="nabbi-favorites__error-detail">{profiles.error}</p>
+          <button
+            type="button"
+            onClick={() => void profiles.load()}
+            className="nabbi-favorites__error-btn">
+            Reintentar
+          </button>
+        </div>
+      ) : null}
+
+      {!profiles.loading && !profiles.error && profiles.favorites.length === 0 ? (
+        <EmptyState
+          icon={HeartIcon}
+          title="Aún no tienes perfiles guardados"
+          description="Guarda profesionales y lugares para encontrarlos rápido."
+          primaryAction={{label: "Explorar", href: "/explore"}}
+        />
+      ) : null}
+
+      {showFilteredEmpty ? (
+        <EmptyState
+          title="No hay perfiles con estos filtros"
+          description="Prueba otro tipo u orden."
+          primaryAction={{
+            label: "Limpiar filtros",
+            onClick: () => setParams({type: null, sort: null}),
+          }}
+          size="sm"
+        />
+      ) : null}
+
+      {!profiles.loading && !profiles.error && filteredProfiles.length > 0 ? (
+        <>
+          <div className="nabbi-favorites-profiles">
+            {filteredProfiles.map((f) => (
+              <FavoriteCard
+                key={f.id}
+                favorite={f}
+                saved
+                toggling={togglingId === f.id}
+                onToggle={() => void onRemove(f, profiles)}
+              />
+            ))}
+          </div>
+          {profiles.hasMore ? (
+            <div className="nabbi-favorites__more">
+              <div ref={profileSentinelRef} className="h-px w-full" aria-hidden />
+              <button
+                type="button"
+                className="nabbi-btn nabbi-btn-ghost"
+                disabled={profiles.loadingMore}
+                onClick={() => void profiles.loadMore()}>
+                {profiles.loadingMore ? "Cargando…" : "Cargar más"}
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+
+  const postsPanel = (
+    <>
+      {posts.loading ? (
+        <div
+          className="nabbi-favorites-masonry"
+          aria-busy="true"
+          aria-label="Cargando publicaciones">
+          {Array.from({length: 8}).map((_, i) => (
+            <SavedPostSkeleton key={i} index={i} />
+          ))}
+        </div>
+      ) : null}
+
+      {!posts.loading && posts.error ? (
+        <div className="nabbi-favorites__error" role="alert">
+          <p className="nabbi-favorites__error-title">
+            No pudimos cargar tus publicaciones guardadas.
+          </p>
+          <p className="nabbi-favorites__error-detail">{posts.error}</p>
+          <button
+            type="button"
+            onClick={() => void posts.load()}
+            className="nabbi-favorites__error-btn">
+            Reintentar
+          </button>
+        </div>
+      ) : null}
+
+      {!posts.loading && !posts.error && posts.favorites.length === 0 ? (
+        <EmptyState
+          icon={BookmarkIcon}
+          title="Aún no tienes publicaciones guardadas"
+          description="Usa el marcador en el feed para guardar posts aquí."
+          primaryAction={{label: "Ir al feed", href: "/feed"}}
+        />
+      ) : null}
+
+      {!posts.loading && !posts.error && posts.favorites.length > 0 ? (
+        <>
+          <div className="nabbi-favorites-masonry">
+            {posts.favorites.map((f) => (
+              <SavedPostTile
+                key={f.id}
+                favorite={f}
+                saved
+                toggling={togglingId === f.id}
+                onToggle={() => void onRemove(f, posts)}
+              />
+            ))}
+          </div>
+          {posts.hasMore ? (
+            <div className="nabbi-favorites__more">
+              <div ref={postSentinelRef} className="h-px w-full" aria-hidden />
+              <button
+                type="button"
+                className="nabbi-btn nabbi-btn-ghost"
+                disabled={posts.loadingMore}
+                onClick={() => void posts.loadMore()}>
+                {posts.loadingMore ? "Cargando…" : "Cargar más"}
+              </button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
 
   return (
     <StackLayout>
       <span ref={liveRef} className="sr-only" aria-live="polite" />
 
-      <PageHeaderRow
-        title="Favoritos"
-        meta={
-          <Badge tone="brand" size="sm">
-            {count === 1 ? "1 guardado" : `${count} guardados`}
-          </Badge>
-        }
-      />
-
-      <div className="@container/favorites">
-        <ToolbarListCard
-          toolbar={
-            <div className="flex w-full flex-wrap items-center justify-between gap-3">
-              <h2 className="m-0 text-[16px] font-semibold text-foreground">
-                Guardados
-              </h2>
-              <div className="min-w-0 max-w-xs flex-1 @min-[480px]:w-44 @min-[480px]:flex-none">
-                <CustomDropdown
-                  label="Ordenar"
-                  value={sort}
-                  onChange={(v) =>
-                    setParams({
-                      sort: v === "rating" ? "rating" : null,
-                    })
-                  }
-                  options={SORT_OPTS.map((o) => ({
-                    value: o.id,
-                    label: o.label,
-                  }))}
-                />
-              </div>
-            </div>
+      <div className="nabbi-favorites">
+        <PageHeaderRow
+          title="Favoritos"
+          description="Perfiles y publicaciones que guardaste."
+          meta={
+            <Badge tone="brand" size="sm">
+              {totalCount === 1 ? "1 guardado" : `${totalCount} guardados`}
+            </Badge>
           }
-          chips={
-            <ChipRow
-              aria-label="Filtrar favoritos por tipo"
-              mode="single"
-              bleed={false}
-              surface="card"
-              className="min-w-0">
-              {TYPE_OPTS.map((opt) => (
-                <FilterChip
-                  key={opt.id || "all"}
-                  label={opt.label}
-                  selected={typeFilter === opt.id}
-                  selectionRole="radio"
-                  onClick={() => setParams({type: opt.id || null})}
-                />
-              ))}
-            </ChipRow>
-          }>
-          <div className="p-4 @min-[480px]:p-5">
-            {loading ? (
-              <div
-                className="grid grid-cols-1 gap-4 @[640px]:grid-cols-2 @[1100px]:grid-cols-3"
-                aria-busy="true"
-                aria-label="Cargando favoritos">
-                {Array.from({length: 8}).map((_, i) => (
-                  <FavoriteSkeleton key={i} />
-                ))}
-              </div>
-            ) : null}
+        />
 
-            {!loading && error ? (
-              <div
-                className="rounded-[var(--tile-radius)] border border-error/30 bg-error-light px-4 py-6 text-center"
-                role="alert">
-                <p className="text-[15px] font-semibold text-foreground">
-                  No pudimos cargar tus favoritos.
-                </p>
-                <p className="mt-1 text-[13px] text-foreground-secondary">
-                  {error}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void load()}
-                  className="mt-4 inline-flex min-h-11 items-center justify-center rounded-full bg-secondary px-4 text-[14px] font-bold text-secondary-foreground hover:bg-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
-                  Reintentar
-                </button>
-              </div>
-            ) : null}
-
-            {!loading && !error && favorites.length === 0 ? (
-              <EmptyState
-                icon={HeartIcon}
-                title="Aún no tienes favoritos"
-                description="Guarda profesionales y lugares para encontrarlos rápido."
-                primaryAction={{label: "Explorar", href: "/explore"}}
-              />
-            ) : null}
-
-            {showFilteredEmpty ? (
-              <EmptyState
-                title="No hay favoritos con estos filtros"
-                description="Prueba otro tipo u orden."
-                primaryAction={{
-                  label: "Limpiar filtros",
-                  onClick: () => setParams({type: null, sort: null}),
-                }}
-                size="sm"
-              />
-            ) : null}
-
-            {!loading && !error && filtered.length > 0 ? (
-              <>
-                <div className="grid grid-cols-1 gap-4 @[640px]:grid-cols-2 @[960px]:grid-cols-3 @min-[480px]:gap-5">
-                  {filtered.map((f) => (
-                    <FavoriteCard
-                      key={f.id}
-                      favorite={f}
-                      saved
-                      toggling={togglingId === f.id}
-                      onToggle={() => void onRemove(f)}
-                    />
-                  ))}
-                </div>
-                <div ref={sentinelRef} className="h-4 w-full" aria-hidden />
-                {loadingMore ? (
-                  <p className="mt-4 text-center text-[13px] text-foreground-secondary">
-                    Cargando más…
-                  </p>
-                ) : null}
-                {hasMore && !loadingMore ? (
-                  <div className="mt-4 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => void loadMore()}
-                      className="inline-flex min-h-11 items-center rounded-full border border-card-border bg-card px-4 text-[14px] font-bold text-foreground hover:bg-primary-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      Ver más
-                    </button>
-                  </div>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        </ToolbarListCard>
+        <Tabs
+          tone="brand"
+          value={tab}
+          onChange={(id) =>
+            setParams({
+              tab: id === "publicaciones" ? "publicaciones" : null,
+            })
+          }
+          items={[
+            {
+              id: "perfiles",
+              label:
+                profiles.count > 0
+                  ? `Perfiles (${profiles.count})`
+                  : "Perfiles",
+              content: profilesPanel,
+            },
+            {
+              id: "publicaciones",
+              label:
+                posts.count > 0
+                  ? `Publicaciones (${posts.count})`
+                  : "Publicaciones",
+              content: postsPanel,
+            },
+          ]}
+        />
       </div>
     </StackLayout>
   );

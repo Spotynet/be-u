@@ -57,6 +57,7 @@ class PostSerializer(serializers.ModelSerializer):
     likes_count = serializers.SerializerMethodField()
     comments_count = serializers.SerializerMethodField()
     user_has_liked = serializers.SerializerMethodField()
+    user_has_saved = serializers.SerializerMethodField()
     poll_options = PollOptionSerializer(many=True, read_only=True)
     author_category = serializers.SerializerMethodField()
     author_sub_categories = serializers.SerializerMethodField()
@@ -78,7 +79,7 @@ class PostSerializer(serializers.ModelSerializer):
         model = Post
         fields = [
             'id', 'author', 'post_type', 'content', 'created_at', 'updated_at', 'expires_at',
-            'media', 'likes_count', 'comments_count', 'user_has_liked', 'poll_options',
+            'media', 'likes_count', 'comments_count', 'user_has_liked', 'user_has_saved', 'poll_options',
             'author_category', 'author_sub_categories', 'author_display_name',
             'author_rating', 'author_profile_id', 'author_public_profile_id', 'author_profile_type',
             'author_photo',
@@ -104,6 +105,22 @@ class PostSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated:
             return obj.likes.filter(user=request.user).exists()
         return False
+
+    def get_user_has_saved(self, obj):
+        request = self.context.get('request')
+        if not request or not request.user.is_authenticated:
+            return False
+        saved_ids = self.context.get('saved_post_ids')
+        if saved_ids is not None:
+            return obj.id in saved_ids
+        from django.contrib.contenttypes.models import ContentType
+        from favorites.models import Favorite
+        post_ct = ContentType.objects.get_for_model(Post)
+        return Favorite.objects.filter(
+            user=request.user,
+            content_type=post_ct,
+            object_id=obj.id,
+        ).exists()
 
     def get_author_category(self, obj):
         """Get the author's category from their PublicProfile"""

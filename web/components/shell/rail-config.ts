@@ -43,7 +43,6 @@ export type RailMode =
 
 /** Prefixes where docked/mini rail is hidden; bell/toggle open drawer. */
 export const RAIL_OPT_OUT_PREFIXES = [
-  "/explore",
   "/notification-preferences",
   "/booking",
   "/posts/create",

@@ -31,8 +31,18 @@ export type ReservationRowData = {
     avatar?: string | null;
     public_profile_id?: number | null;
   } | null;
+  client_name?: string | null;
+  client_details?: {
+    id?: number | null;
+    name?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    image?: string | null;
+    avatar?: string | null;
+  } | null;
   service_address?: string | null;
   place_name?: string | null;
+  notes?: string | null;
 };
 
 type Props = {
@@ -42,6 +52,11 @@ type Props = {
   /** Stagger index for entrance (0–5 on mobile, up to 7 desktop). */
   enterIndex?: number;
   href?: string | null;
+  /**
+   * `client` (default) shows provider.
+   * `provider` shows client (incoming / team lists).
+   */
+  perspective?: "client" | "provider";
 };
 
 function parseLocalDate(isoDate: string): Date | null {
@@ -133,6 +148,19 @@ function resolveProvider(r: ReservationRowData): {
   return {name, avatar};
 }
 
+function resolveClient(r: ReservationRowData): {
+  name: string;
+  avatar: string | null;
+} {
+  const name =
+    r.client_name ||
+    r.client_details?.name ||
+    "Cliente";
+  const avatar =
+    r.client_details?.image || r.client_details?.avatar || null;
+  return {name, avatar};
+}
+
 function formatDateSpoken(isoDate: string): string {
   const d = parseLocalDate(isoDate);
   if (!d) return isoDate;
@@ -154,12 +182,14 @@ export function ReservationRow({
   last = false,
   enterIndex,
   href,
+  perspective = "client",
 }: Props) {
   const linkHref = href === null ? null : (href ?? `/reservation/${r.id}`);
   const interactive = Boolean(linkHref);
 
   const {primary, extra} = resolveTitle(r);
-  const provider = resolveProvider(r);
+  const person =
+    perspective === "provider" ? resolveClient(r) : resolveProvider(r);
   const start = formatTime(r.time);
   const end = formatTime(r.end_time);
   const range = end ? `${start} – ${end}` : start;
@@ -177,7 +207,7 @@ export function ReservationRow({
   const statusLabel = getReservationStatusConfig(r.status).label;
   const ariaLabel = [
     primary,
-    provider.name,
+    person.name,
     formatDateSpoken(r.date),
     range,
     `estado ${statusLabel}`,
@@ -224,14 +254,14 @@ export function ReservationRow({
         </div>
         <div className="nabbi-rr__meta min-w-0">
           <Avatar
-            src={provider.avatar}
-            name={provider.name}
+            src={person.avatar}
+            name={person.name}
             size="xs"
             className="nabbi-rr__avatar"
             ringClassName="ring-card"
           />
           <span className="nabbi-rr__provider min-w-0 truncate">
-            {provider.name}
+            {person.name}
           </span>
           {range ? (
             <span className="nabbi-rr__time-inline tabular-nums">

@@ -520,6 +520,12 @@ export const reservationApi = {
 
   confirmReservation: (id: number) => api.patch<any>(`/reservations/${id}/confirm/`),
 
+  rejectReservation: (id: number, reason?: string) =>
+    api.patch<{message: string; reservation: any}>(
+      `/reservations/${id}/reject/`,
+      reason ? {reason} : {},
+    ),
+
   completeReservation: (id: number) => api.patch<any>(`/reservations/${id}/complete/`),
 
   getMyReservations: (params?: {filter?: "upcoming" | "past"}) =>
@@ -527,6 +533,15 @@ export const reservationApi = {
 
   getIncomingReservations: (params?: {page?: number; status?: string}) =>
     api.get<{results: any[]; count: number}>("/reservations/incoming/", {params}),
+
+  getTeamReservations: (params?: {
+    page?: number;
+    status?: string;
+    provider_type?: "professional" | "place";
+    provider_id?: number;
+    start_date?: string;
+    end_date?: string;
+  }) => api.get<{results: any[]; count: number}>("/reservations/team/", {params}),
 
   getProviderSchedule: (params: {
     provider_type: "professional" | "place";
@@ -619,7 +634,24 @@ export const postApi = {
 
   createPhotoPost: (formData: FormData) => api.post<any>("/posts/photo/", formData),
 
+  createVideoPost: (formData: FormData) => api.post<any>("/posts/video/", formData),
+
   createCarouselPost: (formData: FormData) => api.post<any>("/posts/carousel/", formData),
+
+  createMosaicPost: (formData: FormData) => api.post<any>("/posts/mosaic/", formData),
+
+  createPetAdoptionPost: (formData: FormData) =>
+    api.post<any>("/posts/pet_adoption/", formData),
+
+  createBeforeAfterPost: (formData: FormData) =>
+    api.post<any>("/posts/transformation/", formData),
+
+  createPollPost: (data: {
+    caption?: string;
+    question: string;
+    options: string[];
+    expires_at?: string;
+  }) => api.post<any>("/posts/poll/", data),
 
   updatePost: (id: number, data: any) => api.patch<any>(`/posts/list/${id}/`, data),
 

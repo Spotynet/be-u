@@ -28,9 +28,10 @@
   "submit": {
     "production": {
       "ios": {
-        "appleId": "APPLE_ID_EMAIL_HERE",
-        "ascAppId": "ASC_APP_ID_HERE",
-        "appleTeamId": "APPLE_TEAM_ID_HERE"
+        "appleId": "",
+        "ascAppId": "",
+        "appleTeamId": "",
+        "metadataPath": "./store.config.json"
       }
     }
   }

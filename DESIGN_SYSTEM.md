@@ -12,7 +12,7 @@ When web and mobile disagree, **this document wins**. Align code toward it; do n
 3. [Semantic token map](#3-semantic-token-map-web--mobile)
 4. [Typography](#4-typography)
 5. [Layout, spacing, radius, elevation](#5-layout-spacing-radius-elevation)
-6. [Component contracts](#6-component-contracts) · [6b App Shell](#6b-app-shell) · [6c Navegación](#6c-navegación) · [6d Componentes base](#6d-componentes-base) · [6e Header chrome](#6e-header-chrome-authenticated) · [6f Explorar](#6f-explorar-y-filtros)
+6. [Component contracts](#6-component-contracts) · [6b App Shell](#6b-app-shell) · [6c Navegación](#6c-navegación) · [6d Componentes base](#6d-componentes-base) · [6e Header chrome](#6e-header-chrome-authenticated) · [6f Explorar](#6f-explorar-y-filtros) · [6g Feed](#6g-feed)
 7. [Forms](#7-forms-web--mobile)
 8. [Motion](#8-motion)
 9. [Iconography](#9-iconography--imagery)
@@ -438,10 +438,10 @@ Sticky offsets: --sticky-offset (= --bar-h + --shell-gap)
 
 | Política | Rutas |
 |----------|-------|
-| **hidden** (opt-out) | `/explore`, `/notification-preferences`, `/booking`, `/posts/create`, `/delete-account`, `/calendar/callback`, `/dashboard` |
-| **visible** | resto autenticado |
+| **visible** (default) | `/explore`, Feed, Reservas, Favoritos y resto autenticado — docked A/B + overlay C |
+| **hidden** (opt-out) | `/notification-preferences` (hub Configuración), `/booking` (checkout in-page), `/posts/create` (creación inmersiva), `/delete-account`, `/calendar/callback` (OAuth), `/dashboard` |
 
-`/explore` opt-out: Centro social no se docket (ni mini); campana / toggle abren drawer. Justificación: el split lista+mapa necesita el ancho de la columna central (~992px a 1280 con rail oculto vs ~640 con rail 340).
+`/explore` sigue la política **visible**: mismo Centro social docket que Feed. El mapa y los overlays se adaptan a la columna central más estrecha con container queries (tiers abajo). Preferencia de rail global (`nabbi:rail:v2`); sin estado por ruta.
 
 ### Estados del Centro social (A/B/C/D)
 
@@ -449,13 +449,15 @@ Sticky offsets: --sticky-offset (= --bar-h + --shell-gap)
 |--------|------------|--------|
 | **A open** | 340 / 380 (≥1760) | ≥1280 + preferencia `open` |
 | **B mini** | 64 | ≥1280 preferencia `mini`; default 1024–1279 |
-| **C overlay** | columna sigue 64; panel float 340 | 1024–1279 al expandir (no modal) |
-| **D drawer/sheet** | 0 | &lt;1024 o rutas opt-out; sheet &lt;640 = `100vw - 12px` |
+| **C overlay** | columna sigue 64; panel float 340 | 1024–1279 al expandir (**no modal**, sin scrim; cierra Esc / outside / route) |
+| **D drawer** | 0 | &lt;1024 o rutas opt-out restantes; **modal** con scrim |
 | **hidden** | 0 | opt-out sin drawer abierto |
+
+**Drawer (D) spec:** portal a `body`; inset **12px** en todos los bordes; radio `var(--r-panel)` en las 4 esquinas (`PanelSurface` `radius="panel"`); ancho `min(400px, 100vw - 24px)`; hairline overlay + shadow de panel; scrim debajo (`aria-modal`). Nunca flush/square al borde del viewport.
 
 Preferencia persistida: `nabbi:rail:v2` = `open` \| `mini` (migrar v1: open→open, closed→mini; borrar v1). **Nunca** persistir overlay/drawer.
 
-Mini rail: expand chevron + iconos de secciones con badge; click → A o C + focus sección. Edge handle 40×112 (768–1023). Toggle topbar ≥1024; &lt;1024 solo bell (+ edge).
+Mini rail: expand chevron + iconos de secciones con badge; click → A o C + focus sección. Edge handle 40×112 (768–1023). Toggle topbar ≥1024; &lt;1024 solo bell (+ edge). Campana ≥1280: focus/scroll a Notificaciones (abre mini→open); &lt;1024 abre drawer.
 
 A11y: `#centro-social`; C Esc/outside/focus return; D `role=dialog` modal + trap + body lock; `aria-live` al subir unread colapsado (máx 1/30s). Motion 220ms grid / 160ms fade; reduced-motion = instant. z: float 48 &lt; drawer/overlay 50–60.
 
@@ -506,9 +508,10 @@ Título compacto (~30px) + meta chips opcionales + descripción 1 línea opciona
 ### Mapa página → plantilla
 | Ruta | T | Notas |
 |------|---|-------|
-| /explore | T1 | FilterBar sticky + split lista/mapa; rail **hidden** (opt-out) |
-| /feed | T1 | Filtros/categorías in-page; shell owns right column |
-| /reservations, /favorites, /notifications | T4⊂T1 | |
+| /explore | T1 | Map-fill + float chrome; rail **visible** (misma máquina A/B/C/D que Feed) |
+| /feed | T1 | Columna max 1200; CategoryBar + explorer; composer; stacked PostCard; rail visible |
+| /reservations, /favorites | T1 open stack | Reservas/Favoritos: compact header + filters; no ToolbarListCard |
+| /notifications | T4⊂T1 | |
 | /me | T3 | |
 | /notification-preferences | T5 | rail **hidden** |
 | /booking | T2 in-page | rail **hidden** |
@@ -517,17 +520,20 @@ Título compacto (~30px) + meta chips opcionales + descripción 1 línea opciona
 | /dashboard | — | follow-up |
 
 ### Responsive matrix (shell polish)
-| Viewport | Sidebar mode / w | Rail state / w | Center ~ | Page pad | Explore cols |
-|----------|------------------|----------------|----------|----------|--------------|
-| 2560 | pinned 264 | open 380 | capped `--page-max` | 20 | 3 |
-| 1920 | pinned 264 | open 380 | ~1232 | 20 | 3 |
-| 1760 | pinned 264 | open 380 | ~1072 | 20 | 3 |
-| 1440 | pinned 264 | open 340 | ~800 | 20 | 2–3 |
-| 1280 | pinned/rail | open 340 | ~640–832 | 20 | 2 |
-| 1180 | rail 72 | open 340 | ~744 | 12 | 2 |
-| 1024 | rail 72 | mini/drawer | ~916 | 12 | 1–2 |
-| 768 | drawer | drawer | full −8 | 8 | 1 |
-| 390 | drawer | drawer | full −4 | 4 | 1 |
+Center width ≈ `VW − 48 − sidebar − rail` (padding 12×2 + gaps 12×2). Explore tier by **center** width: wide ≥1100 · compact 760–1099 · mobile &lt;760.
+
+| Viewport | Sidebar mode / w | Rail state / w | Center ~ | Explore tier (rail open) |
+|----------|------------------|----------------|----------|--------------------------|
+| 2560 | pinned 264 | open 380 | capped `--page-max` | wide |
+| 1920 | pinned 264 | open 380 | ~1228 | wide |
+| 1760 | pinned 264 | open 380 | ~1068 | compact |
+| 1440 | pinned 264 | open 340 | ~788 | compact |
+| 1280 | pinned 264 | open 340 | ~628 | mobile |
+| 1280 | pinned 264 | mini 64 | ~904 | compact |
+| 1440 | rail 72 | open 340 | ~980 | compact |
+| 1024 | rail 72 | mini 64 | ~840 | compact |
+| 768 | drawer | drawer (R=0) | full − gaps | mobile |
+| 390 | drawer | drawer | full −4 | mobile |
 
 Heights 600 / 720 / 900: profile card compacts &lt;720; nav items 40px; recents scrolls after 3 rows.
 
@@ -996,12 +1002,30 @@ Canonical: `web/components/reservations/ReservationRow.tsx` · CSS in `globals.c
 | Date tile | Upcoming brand tint / past muted; Hoy + accent dot; day 18 / month 10 on mobile |
 | Avatar | Circle 20px mobile / 24 desktop; brand-token initials only |
 | StatusBadge | `size="sm"` (24) mobile; nowrap; never overlaps chevron |
-| Link | `/reservation/{id}`; aria-label `{servicio}, {proveedor}, {fecha} {hora}, estado {estado}` |
+| Link | `/reservation/{id}`; aria-label `{servicio}, {persona}, {fecha} {hora}, estado {estado}` |
+| Perspective | `client` (default) shows provider; `provider` shows client (incoming / team) |
 | Dividers | Inset from content column; panel list flush (padding 0); rows own 16px |
 | Motion | 4px fade/translate, 30ms stagger (max **6**); filter cross-fade 120ms; reduced-motion off |
 | Tabs/chips | Horizontal snap scroll + edge fades; tab h-48; chips h-36 touch; active tab `scrollIntoView`; chips **not** sticky (panel does not independently scroll) |
 
 **Checklist mobile:** 320 no overflow · 360/390 two-line card · tabs/chips scroll with fades · pressed tint · ≥640 desktop single-row · landscape uses container width · light/dark · reduced motion.
+
+### Página Reservas (`/reservations`)
+
+Canonical: `web/app/(app)/reservations/page.tsx` · hook `web/features/reservations/hooks/useReservationsList.ts` · CSS `.nabbi-reservations`. Detail: `web/app/(app)/reservation/[id]/page.tsx`.
+
+| Piece | Spec |
+|-------|------|
+| Chrome | Compact `PageHeaderRow` title **Reservas** + role-aware description + count Badge. Open stack (no `ToolbarListCard`). |
+| Period | Underline tabs Próximas \| Historial (brand). |
+| Status | `ChipRow` + `FilterChip` Todos + all five statuses incl. **Rechazada**. |
+| Data | CLIENT → `my-reservations`; PROFESSIONAL → `incoming`; PLACE → `team`. Status client-filtered; period client-side for providers. |
+| List | Soft panel + `ReservationRow` + month labels; provider actions Confirmar / Rechazar / Completar on upcoming rows. |
+| States | Skeleton rows; soft error + Reintentar; `EmptyState` (+ Explorar for clients). |
+| Detail | `StatusBadge`; role-aware person field; confirm/reject/complete/cancel per backend perms. |
+| API | `rejectReservation`, `getTeamReservations` on web `reservationApi`. |
+
+**Do not:** CLIENT-only fetch for PRO/PLACE; invent status colors; nest ToolbarListCard; hardcoded hex.
 
 ### Avatar
 
@@ -1038,7 +1062,7 @@ Sin eyebrow: la navegación ya indica la sección. Descripción opcional, una so
 
 #### legacy (en transición)
 
-Tall stack (~100px): optional `label` (11px uppercase eyebrow) + h1 (24–28 extrabold) + `subtitle` + `meta` / `actions`, `py-6`. Still the default for Explorar, Favoritos, Mis reservas until migrated.
+Tall stack (~100px): optional `label` (11px uppercase eyebrow) + h1 (24–28 extrabold) + `subtitle` + `meta` / `actions`, `py-6`. Still the default for Explorar until migrated. Favoritos / Reservas use compact `PageHeaderRow`.
 
 #### banner
 
@@ -1093,21 +1117,42 @@ EmptyState from variant placeholder copy + Preferencias tab (`AccountSettingsPan
 
 **Do not:** invent deltas; clipped accent strips; toned KPI numerals; stray tab tracks; hardcoded hex; role checks inside shared cards.
 
-### Página Favoritos (`/favorites`)
+### Página Crear publicación (`/posts/create`)
 
-Canonical: `web/features/favorites/` (`FavoritesPage`, `FavoriteCard`, `useFavorites`) · route `web/app/(app)/favorites/page.tsx`.
+Canonical: hub `web/app/(app)/posts/create/page.tsx` · catalog `web/constants/postFormats.ts` · studio kit `web/features/posts/create/` · CSS `.nabbi-create-hub` / `.nabbi-create-studio` / `.nabbi-media-dz` in `globals.css`. Rail stays hidden on create routes.
+
+**Chrome (match Favoritos):** one root owns `--create-gap` (28 / 20 mobile). `PageHeaderRow` margin zeroed. `usePageHeader({ title })` only. Topbar does **not** repeat the page title while `PageHeaderRow` is in view (condensed title after scroll). Studio link “Todos los formatos” in **actions**.
 
 | Piece | Spec |
 |-------|------|
-| Chrome | PageHeader **legacy**: label **Principal**, h1 **Favoritos**, subtitle “Profesionales y lugares que guardaste.”, meta Badge `aria-live` “N guardados”. Title “Favoritos \| nabbi”. |
-| Toolbar | Segmented Todos \| Profesionales \| Lugares (`?type=`); CustomDropdown Ordenar: Recientes \| Mejor valorados (`?sort=`). Category + “Más cercanos” **omitted** (API has no categories/distance on favorites). |
-| Grid | `@container/favorites`: 1 / 2@640 / 3@1100 / 4@1500 cols; gap 16–20; equal-height cards. |
-| Card | Reuses Explorar `ResultCard` + heart toggle 40px top-right (filled error-tint when saved, outline when not; `aria-pressed`). Whole card → `/profile/{public_profile_id}`. |
-| Toggle | Optimistic remove → Toast “Quitado de favoritos” + **Deshacer** (5s); rollback on error. Live region announce. |
-| States | Skeleton×8; empty (heart tile + CTA Explorar); filtered-empty + Limpiar; error + Reintentar. Infinite scroll sentinel + “Ver más”. |
-| Hook | **One** `useFavorites` (list, toggle, optimistic remove/restore, BroadcastChannel/`storage` sync) — page, Mi cuenta preview, profile heart. |
+| Hub | Soft panel + **full-width format cards** (icon · copy · Empezar). `@container create`: 1 col default, 2 col ≥720. Horizontal premium rows (min ~96), not tiny tiles. |
+| Role matrix | **CLIENT:** Foto, Adoptar. **PRO/PLACE:** Foto, Carrusel, Video, Antes/Después, Mosaico, Adoptar. **ADMIN/staff:** Encuesta. Tips/Review omitted (no working create). |
+| Studio | Split layout ≥880: sticky **media stage** + fields column; sticky yellow CTA. Soft-fill fields. |
+| Media | `MediaDropzone` image/video; Antes/Después dual + preview. |
+| Routes | `/photo` · `/carousel` · `/video` · `/before-after` · `/mosaic` · `/pet-adoption` · `/poll`. |
+| Composer | Foto + (PRO: Carrusel, Video \| CLIENT: Adopción) + Crear hub. |
 
-**Do not:** duplicate full grid on Mi cuenta; invent distance/category filters without API fields; hardcoded hex; emoji.
+**Do not:** 560px sheet list on desktop; invent Tips; review stub; hardcoded hex; double page titles.
+
+### Página Favoritos (`/favorites`)
+
+Canonical: `web/features/favorites/` (`FavoritesPage`, `FavoriteCard`, `SavedPostTile`, `useFavorites`) · route `web/app/(app)/favorites/page.tsx` · CSS `.nabbi-favorites` / `.nabbi-favorites-masonry` / `.nabbi-saved-post` in `globals.css`.
+
+| Piece | Spec |
+|-------|------|
+| Chrome | Compact `PageHeaderRow`: h1 **Favoritos**, description “Perfiles y publicaciones que guardaste.”, meta Badge total. Open stack (no `ToolbarListCard`). Root `.nabbi-favorites` owns `--favorites-gap` (24 / 16 mobile). Title “Favoritos \| nabbi”. |
+| Tabs | Open `ui/Tabs` `tone="brand"`: **Perfiles** \| **Publicaciones** (`?tab=perfiles\|publicaciones`, default perfiles). Counts in labels when &gt;0. Not `TabbedCard`. |
+| Perfiles filters | ChipRow tipo Todos \| Profesionales \| Lugares (`?type=`) + orden Recientes \| Mejor valorados (`?sort=`), `surface="background"`. |
+| Publicaciones | No type chips; API order by `created_at` (Recientes). Empty → CTA Feed. |
+| Grids | **Perfiles** CSS grid `.nabbi-favorites-profiles`: square 4-up (3 below 480). **Publicaciones** CSS columns masonry `.nabbi-favorites-masonry`: 1 / 2@640 / 3@1100 / 4@1500. |
+| Profile card | Square 1:1 photo tile (`.nabbi-fav-profile`) + glass heart; name + rating + type/city. Payload: `favorite_image` + `favorite_city`. → `/profile/{id}`. |
+| Post tile | `SavedPostTile`: natural-aspect cover (or text fall), caption clamp, author row, glass bookmark. → `/post/{id}`. Enrichment: `favorite_caption`, `favorite_author_*`. |
+| Feed save | PostCard abar **bookmark** zone (`user_has_saved`); `favoriteApi.toggleFavorite({content_type:'post'})`. |
+| API | Favorites GFK allows `post`; list `?kind=profile\|post`; stats `posts_count`. |
+| Toggle | Optimistic remove → Toast + **Deshacer** (5s); BroadcastChannel sync. |
+| Hook | `useFavorites({ kind: 'profile' \| 'post' })` — two instances on page; shared by Mi cuenta / profile heart for profiles. |
+
+**Do not:** nest `ToolbarListCard`; custom overlay hearts; treat liked-posts as saved; invent distance/category filters; hardcoded hex; emoji.
 
 ### EmptyState
 
@@ -1158,7 +1203,7 @@ Canonical: `web/features/favorites/` (`FavoritesPage`, `FavoriteCard`, `useFavor
 | Selected | Center selected chip in the row via `scrollTo` on the scroller (never page `scrollIntoView`); mount = auto, later = smooth unless reduced motion |
 | Arrows | Fine pointer + overflow + narrow: 28px circular chevrons on hover/focus-within; scroll 60% width; `aria-hidden` (keyboard uses arrows). Hidden on touch |
 | A11y | Single: `role="radiogroup"` + chips `role="radio"` / `aria-checked`. Multi: `role="group"` + `aria-pressed`. Roving tabindex; ArrowLeft/Right/Home/End; focus ring not clipped (`padding-block: 2px`) |
-| Pages | Mi cuenta Reservas · Explorar (ubicación+tipo, categorías, activos) · Feed Categorías · Favoritos tipo · ChipGroup consumers |
+| Pages | Mi cuenta Reservas · Explorar (ubicación+tipo, categorías, activos) · Feed CategoryBar · Favoritos tipo+orden · ChipGroup consumers |
 
 **Do not:** native `<select>` for filters; ad-hoc chip CSS per page; emoji chips; hide overflow without masks.
 
@@ -1501,66 +1546,163 @@ Sidebar user block `active` when `isAccountPath(pathname)`.
 
 ## 6f. Explorar y filtros
 
-Canonical: `web/app/(app)/explore/page.tsx` (thin composition), `web/features/explore/` (`useExploreResults`, selection store), `web/components/explore/` (`ExploreSearchHeader`, `ExploreFiltersColumn`, sheet, `ExploreSplit` workspace, `ExploreMap` OverlayView markers, media `ResultCard`).
+Canonical: `web/app/(app)/explore/page.tsx`, `web/features/explore/` (`useExploreResults`), `web/components/explore/` (`ExploreSplit`, `ExploreFiltersPanel` + `ExploreFilterFields`, `ExploreMap`, `ResultCard`).
 
 ### Anatomía (ASCII)
 
 ```
-[ Shell panel = full-bleed MAP ]
-  Glass topbar floats over map (search · location · rail)
-  Floating Filtros badge (top-left) → expands in place to a compact card; collapses via chevron / Listo / Esc
-  Full-width results sheet (bottom):
-    collapsed → handle + “N resultados”
-    expanded  → sort + scrollable ResultCards
-  Filter sheet overlays when opened
-Map fills the shell; page scroll locked; list scrolls inside the float panel.
+[ Shell panel — flex column, height 100%, radius --r-panel, overflow clip ]
+  [ MAP REGION flex:1 1 0; min-height:0; overflow:clip ]
+    Map host + overlay layer (slots left / TC / BC / TR)
+    Glass topbar floats over map (--explore-top-safe)
+    Google logo + attribution at map bottom edge (never covered)
+    Bottom overlays: bottom = gutter + --explore-attrib-h
+  [ RESULTS REGION flex:none; height --explore-results-h ]
+    Collapsed 56px (48 short / +safe-area phone) opaque + hairline
+    Expanded: map shrinks (clamp 240/42%/460 · 50dvh phone · 45dvh short)
+LEFT FILTER PANEL (≥1000) OR Filtros pill → card (640–999) / sheet (<640)
 ```
+
+**Google attribution rule:** nunca ocultar ni cubrir el logo ni la atribución (no CSS on `.gm-style*` / `.gmnoprint`). Overlay layer `bottom: 0`; bottom-anchored chrome uses `bottom: calc(var(--explore-gutter) + var(--explore-attrib-h))`. Map `padding` bottom = attrib + gutter. Results region is a sibling **below** the map — never an overlay.
 
 **Map always visible:** zero results, loading, and provider API errors do **not** unmount the map. Empty/error for results render **below** the map. Compact map pill “Sin resultados en esta zona” only after a settled successful zero-result response.
 
-**Map rendering strategy (chosen):** local JSON `styles` on a **RASTER** map. **Never** set `mapId` (cloud vector styles ignore JSON `styles`). Markers = HTML `OverlayView` (compatible without Advanced Marker / Map ID). Hex only in `exploreMapStyles.ts`. Theme via `data-theme` + `prefers-color-scheme` → `setOptions({styles})`. No CSS filters on the map tile layer. External dependency: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` only (no Maps Dashboard mapId).
+**Map rendering strategy (chosen):** local JSON `styles` on a **RASTER** map. **Never** set `mapId`. Markers = HTML `OverlayView`. Hex only in `exploreMapStyles.ts`. External dependency: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` only.
 
-**Scroll ownership:** shell scroll is locked on Explorar. The map fills the panel. Infinite-scroll root = `.nabbi-explore-float__panel-body`. Topbar + results float over the map.
+**Scroll ownership:** shell scroll locked on Explorar. Infinite-scroll root = `.nabbi-explore-float__panel-body`.
 
-**Search ownership:** Topbar `SearchBar` + `LocationPill` own `q` / location on `/explore` (same `useAppSearchQuery` contract: min 2, 300ms, URL). Cmd/Ctrl+K focuses the topbar input. No in-page duplicate search field.
+**Search ownership:** Topbar `SearchBar` + `LocationPill` own `q` / location on `/explore`. No in-page duplicate search field.
+
+### Filter panel (ExploreFiltersPanel + ExploreFilterFields + ExploreAppliedChips)
+
+**Shared fields** in every variant. **Apply model = immediate** (unchanged). Filter URL sync = `router.replace` only; sheet open uses a separate `history.pushState({exploreFilters:true})` that does **not** change the URL.
+
+**Regla de altura / padding:** el panel se ajusta al contenido (sin altura fija) y todos los bordes interiores usan `--filters-pad`. Solo el body hace scroll; el footer va in-flow (no pinned al fondo vacío).
+
+#### Anatomía del panel
+
+```
+[ header 56 — title + badge | Restablecer + collapse 32 ]
+[ body scroll — pad 8 · filters-pad · 20; section-gap 24; label-gap 10 ]
+  Tipo (toggles 40) → Categorías (chips 36) → Ubicación (chip + reveal segs)
+[ footer in-flow — “N resultados” + Ver lista | sheet: Restablecer + Ver N ]
++ PanelSurface hairline overlay + --filters-shadow
+```
+
+#### Panel tokens (`.nabbi-explore-workspace--mapfill`)
+
+| Token | Valor | Notas |
+|-------|-------|-------|
+| `--filters-w` | 272px; **296px** @ CQ ≥1160 | Ancho left panel; alimenta insets |
+| `--filters-pad` | **20px** (card/sheet **16px**) | Único gutter interior header/body/footer |
+| `--filters-section-gap` | 24px | Entre secciones |
+| `--filters-label-gap` | 10px | Label → controles |
+| `--filters-chip-h` | 36px | Chips + segmentos |
+| `--filters-toggle-h` | 40px | Tipo toggles |
+| `--filters-gap` | 8px | Filas / grupos |
+| `--filters-shadow` | light 0 12px 32px / 10–12% + 0 2px 6px / 6%; dark 0 16px 40px / 45% | Elevación panel |
+| `--explore-attrib-h` / `--explore-results-h` | 28 (40&lt;480) / runtime | Attribution reserve; results dock height |
+
+#### Responsive table
+
+| Tier | Query | Variant | Trigger | Modal? | Scroll | Footer | Gestures |
+|------|-------|---------|---------|--------|--------|--------|----------|
+| Wide | container ≥1000 | Left `--filters-w` (272/296), hug | collapse → pill | no | body | “N resultados” + Ver lista | — |
+| Medium | 760–999 | Card min(320px, 100%−24), pad 16 | pill | no | body + fade | same as left | Esc / outside |
+| Narrow / cramped | &lt;760 | Bottom sheet | pill + applied chips | yes | body only | Restablecer + Ver N | swipe ↓, Esc, scrim, back |
+| Landscape phone | w&lt;900 && vh≤500 | Side sheet min(360,88vw) | pill | yes | body | same | swipe ←, Esc, scrim, back |
+| Tablet portrait | 640–899, h≥600, and ≥760 | Card (else sheet) | pill + chips | no | body | count + Ver lista | Esc / outside |
+
+#### Phone anatomy (bottom sheet)
+
+`[handle 24px / 36×4] [header 48: title 18 + badge + close 44] [body scroll] [footer sticky]`  
+max-height `min(88dvh, 720px)` via `--explore-sheet-max-h` (recomputed on `visualViewport` resize). Safe-area on bottom (and left/right for side). Scrim black 45%. Open 280ms / close 220ms; side 260ms; reduced motion = opacity only. `--filters-pad: 16px`; chip 40 / toggle 48 / seg 44.
+
+**Swipe:** handle + header (`touch-action: none`); body only if `scrollTop===0`. Close if dy&gt;96px **or** velocity&gt;0.6px/ms; else spring back 200ms. Scrim opacity tracks drag. Transform only (`--explore-sheet-dy` / `--explore-sheet-dx`).
+
+**Back button:** on open `pushState({exploreFilters:true},"")` (same URL); `popstate` closes; programmatic close → `history.back()` once with ref guard (no loop; filter `replace` untouched).
+
+**Applied-chips row** (pill visible + filters applied): horizontal snap scroll, accent-wash chips, x removes via existing handlers, label opens sheet→section, trailing Limpiar (+ undo toast). max-width reserves map expand; expand shifts to `top: calc(var(--explore-top) + 52px)`.
+
+#### Touch / motion
+
+| Control | Default | Touch / sheet |
+|---------|---------|---------------|
+| Pill | 40 | 44; keep label &lt;360 (drop chevron) |
+| Type | 40 (`--filters-toggle-h`) | 48 |
+| Chips | 36 (`--filters-chip-h`) | 40–44 |
+| Segments | 36 | 44 |
+| Footer btns | 44 | 48 (side 44) |
+
+Motion: panel expand/collapse 220ms (opacity + translateX −8→0) · sheet 280/220 · side 260 · chips/toggles 120 · distance reveal 180 · pressed scale 0.98 / 80ms · reduced motion instant. Map control `left` / pill recenter 220ms; map itself **not** resized.
+
+#### Chip / toggle / segment states
+
+| State | Fill | Text | Extra |
+|-------|------|------|-------|
+| Unselected | soft (`--surface-hover` / white 6% dark) | text-secondary | no border |
+| Hover | one step stronger | — | — |
+| Selected (light) | brand dark-green | cream / primary-fg | 14px check fade/scale 120ms |
+| Selected (dark) | accent-fill + accent-fill-border | accent-text | check |
+| Disabled | — | — | 45% opacity |
+| Focus-visible | — | — | 2px ring + 2px offset |
+
+Sections: Tipo / Categorías / Ubicación (+ Calificación if flag). Persistence wide: `nabbi:explore-filters:v1`.
+
+A11y: left `<aside aria-label="Filtros">` + `aria-labelledby`; card non-modal dialog; sheet/side `aria-modal` + trap + inert shell + scroll lock; chip groups `role="group"`; toggles `aria-pressed`; radius `radiogroup` + roving tabindex; focus → title; return → pill; applied list `aria-label="Filtros aplicados"`; coarse hit ≥44 via pseudo padding.
+
+#### Casos de prueba manuales (móvil)
+
+1. Pill + applied chips; open sheet; swipe handle/header/body-at-top closes; Esc/scrim/back close; focus returns to pill.
+2. Footer “Ver N resultados” / loading spinner / Sin resultados; Restablecer + undo.
+3. Rotate portrait↔landscape while open: variant switches, open/scroll preserved.
+4. 200% zoom: footer sticky, body scrolls, no clipped controls.
+5. Reduced motion: no translate animation; map inert while open.
 
 ### Container breakpoints (Explore workspace CQ)
 
-Filters are **hidden by default** and open as a minimal sheet (no persistent left column). Main content is always full width.
+Explorar vive **dentro** de la columna central. `.nabbi-explore` = `container-type: inline-size`.
 
-Map host height (independent of result count / % parent height):
+| Layout tier | Width | Notes |
+|-------------|-------|-------|
+| **wide** | ≥1100px | Anchored selection popup |
+| **compact** | 760–1099px | — |
+| **mobile** | &lt;760px | Docked selection; `dockedPopup` |
 
-| Width | Height |
-|-------|--------|
-| ≥1280px | `clamp(480px, 60dvh, 680px)` |
-| ≥900px | `clamp(440px, 58dvh, 620px)` |
-| &lt;900px | `clamp(340px, 52dvh, 480px)` |
+**Map + results rows (2026-11-30):** flex column `[map-region flex:1 1 0, overflow clip] + [results region flex:none]`. Results **never overlay** the map — expanded sets `--explore-results-h` and the map shrinks. **Google attribution rule:** nunca ocultar ni cubrir el logo ni la atribución (no CSS on `.gm-style*`). Overlay inset `top-safe / gutter / 0 / gutter`; bottom slots `bottom: calc(gutter + --explore-attrib-h)` (28px; 40px &lt;480). Slots: left / top-center / bottom-center / top-right. `leftChromePx` JS-only. Topbar glass (Explorar only).
 
-Results grid CQ on the **results** container (not the viewport): 1 col &lt;520 · 2 cols 520–819 · 3 cols ≥820 (cap 3).
+| Variable | Valor | Uso |
+|----------|-------|-----|
+| `--explore-bar-h` | 56 (48 short) | Collapsed header |
+| `--explore-results-h` | runtime inline | Dock height (only allowed inline style) |
+| `--explore-attrib-h` | 28 / 40 | Attribution strip reserve |
+| `--explore-gutter` | 12 | Overlay gutters |
 
-Page gutter: 24 desktop / 16 narrow; `--explore-page-max` 1760px via `:has(.nabbi-explore)`. Bottom pad 24 + safe-area.
+Collapsed bar: opaque `surface-card`, hairline top, pad 20 (16 &lt;640), handle 36×4, chevron 36, single toggle. Drag ↑/↓ 48px. Expanded: clamp(240, 42%, 460) / 50dvh phone / 45dvh short.
+
+Z-index: map 0 &lt; overlay 10 &lt; filters 20 &lt; popup 30 &lt; results 35 &lt; topbar 40 &lt; modal 60.
+
+**Map resize:** `ResizeObserver` + results `transitionend` (300ms fallback); preserve center/zoom; no refit/search on resize.
+
+Results grid CQ: 1 col &lt;420 · 2 cols 420–699 · 3 cols 700–999 · 4 cols ≥1000.
 
 ### URL / preference migration
 
 | Legacy | Behavior now |
 |--------|----------------|
-| `?view=lista` | Parsed then **normalized to `mapa`**; map stays mounted |
-| `?view=mapa` / absent | Default `mapa` |
-| `sessionStorage nabbi:explore-map:v1` `view:"lista"` | Read path forces `mapa`; writes always persist `mapa` |
-| “Vista de mapa” filter switch | Removed — map is not optional in the layout |
-| Desktop list-only default | Removed |
-
-`view` remains in the type/URL for compatibility but **must not** hide the map.
+| `?view=lista` | Normalized to `mapa` |
+| `sessionStorage nabbi:explore-map:v1` | Forces `mapa` |
+| Draft filter sheet | **Removed** from live path — immediate apply |
 
 ### Filter application
 
 | Surface | Behavior |
 |---------|----------|
-| Default | Hidden — only a quiet **Filtros** chip in the toolbar |
-| Sheet (all breakpoints) | Draft snapshot on open; **Aplicar** commits atomically; close discards; Restablecer clears draft |
-| Sort | Results toolbar only (not duplicated in filters) |
+| All variants | **Immediate** — control → state/URL; “Ver resultados” only closes card/sheet |
+| Restablecer | Clears filters (header); undo toast unchanged |
+| Sort | Results toolbar only |
 
-Functional filters only: Tipo, Categorías, Cerca de mí, Distancia (1/5/10/25). No price/amenities/guests; `EXPLORE_SUBCATEGORY_FILTER=false`; `EXPLORE_RATING_FILTER=false`.
+Functional filters only: Tipo, Categorías, Cerca de mí, Distancia (1/5/10/25). `EXPLORE_SUBCATEGORY_FILTER=false`; `EXPLORE_RATING_FILTER=false`.
 
 ### Map states
 
@@ -1716,6 +1858,126 @@ Results `<ul>/<li>`; map `role=region` + skip links (filtros / mapa / listado); 
 
 ---
 
+## 6g. Feed
+
+Canonical: `web/app/(app)/feed/page.tsx`, `web/components/feed/`, `web/components/posts/PostCard.tsx`, `web/features/posts/hooks/useFeed.tsx`, `web/lib/posts.ts`. CSS: `.nabbi-feed-*` in `globals.css`.
+
+**Regla:** el título de la página vive en el topbar/breadcrumb; **h1 sr-only** “Feed” en la página.
+
+### Anatomía
+
+```
+[ page-container / tpl-stack = CQ name "feed" (full center width) ]
+  [ PanelTopbar / MobileChrome — title · FeedCategoryDropdown left of search ]
+  [ .nabbi-feed max 1200 · pad --feed-pad · shared edges ]
+    [ composer two-tier — avatar+input / Foto·Carrusel pills (solo tipos soportados) ]
+    [ post cards — stacked ALL widths ]
+      header → description → media → action bar (full-width zones) → comments
+    [ FAB 56 — solo CQ <760; hide on scroll-down ]
+```
+
+### Selector de categorías (header cascade)
+
+**Rule:** filtro single-select vía **cascade CategoryDropdown** in the page header (after title, before search). Subcategorías **solo si** `FEED_SUBCATEGORY_FILTER` + children. SSOT: `FeedCategoryFilterProvider` + `useCategoryFilter`. No sticky category banner.
+
+#### Anatomía
+
+```
+[ PanelTopbar ]
+  [ Feed title ] …… [ CategoryDropdown ] [ SearchBar ] …
+```
+
+#### CategoryDropdown (cascade / shop-style)
+
+| Piece | Spec |
+|-------|------|
+| Trigger | h 44 · full radius · icon 18 + label (`Cat · Sub`) + chevron · idle gradient · hover lift · active primary-dark/yellow · open glow · sub-dot |
+| Shell | fixed portal · flex row · master 248 + gap 8 + flyout 268 · flip left if no room · stack column on very narrow |
+| Master | separate raised card · eyebrow “Categoría” · Todas + mains · caret › when has kids · hover/focus opens flyout |
+| Flyout | **separate box to the right** (not accordion) · eyebrow = cat name · “Todo en …” + subs · flyout-in slide keyframe |
+| Commit | Todas → clear/close · cat with kids → select + keep open/show flyout · “Todo en” / sub → commit + close |
+| Keys | ↑↓ in active pane · → into flyout · ← back · Enter commit |
+| Skeleton | round 44 + trigger shimmer; empty → hide |
+
+| Mode | single (API); multi prop reserved for Explorar reuse |
+
+#### A11y / motion
+
+- Trigger `aria-haspopup=listbox` · master/flyout `role=listbox` · roving tabindex
+- Active = fill + semibold + `aria-selected` (not color alone)
+- Focus ring 2px offset 2 · hit ≥44
+- Header trigger denser in topbar (h 40) / mobile (h 36)
+
+**Data assumptions:** 3 mains (belleza / bienestar / mascotas) + SUB_CATEGORIES tree; posts API `category` + `subcategory` (single each). No inventar ids/icons/counts.
+
+
+### Columna y tokens
+
+| Token | ≥1100 | 800–1099 | 640–799 | <640 |
+|-------|-------|----------|---------|------|
+| `--feed-pad` | 32 | 24 | 24 | 0 (flat) |
+| `--feed-gap` | 20 | 20 | 16 | 8 |
+| `--feed-card-pad` | 20 | 20 | 16 | 16 inner |
+| `--feed-card-pad-split` | 12 | 12 | 16 | 16 |
+| max-width | **1200** centered when content ≥~1300 | fill | fill | fill flat |
+
+`--feed-shadow-card`: light `0 1px 2px / 4% + 0 8px 24px / 4%`; dark **none** (hairline only). Global `--shadow-card` unchanged.
+
+### Composer (full-width create banner)
+
+`FeedComposer` — only for authenticated users (`canCreate = isAuthenticated`). Opens `/posts/create` (+ shortcuts: Foto; PRO Carrusel/Video; CLIENT Adopción). Full catalog lives on the hub. **Rule: el composer solo muestra tipos de publicación soportados.** Full column width (same edge as post cards).
+
+| Piece | Spec |
+|-------|------|
+| Card | `width: 100%` · surface-card · r-card 20 · pad `--feed-card-pad` · hairline · shadow-card (dark: none + white 8%) · quiet hover shadow (no accent border) · mb `--feed-gap` · flat &lt;640 |
+| Tier 1 | grid 44×1fr gap 12 · avatar 44 · input 48 full-radius soft fill · personalized “¿Qué quieres compartir hoy, &lt;Nombre&gt;?” · **no** trailing media shortcut |
+| Divider | hairline 1px · margin 12 |
+| Tier 2 | full-width equal actions in soft fill bar (r-ctl 12) · hairline dividers · icon 18 + label 14/20 · &lt;420 icon-only |
+| States | idle / soft hover / focus-visible inset ring / pressed · skel · entrance 200ms (reduced: none) |
+| A11y | region “Crear publicación” · input `aria-haspopup=dialog` · toolbar roving tabindex · coarse hit ≥44 · no native `title` tooltips |
+| Omitted | Video / Encuesta / audience / draft / drag-drop / tinted icon tiles / bordered pills |
+
+### Post card (stacked, all widths)
+
+**Order:** header → description (above media) → media → optional comment preview → **action bar** → comments.
+
+| Piece | Spec |
+|-------|------|
+| Card | surface-card · r-card 20 · hairline · shadow-card (dark: hairline only) · pad 20 (≥800) / 16 (640–799) / flat 0 (&lt;640) · gap 12 between blocks |
+| Header | grid 44 / 1fr / 36 · name 16/20 semibold · meta 13/16 · kebab 36 |
+| Description | 16/24 · clamp 4 + Ver más · hero 20/30 if text-only ≤140 · hashtags accent · max-width 78ch @ ≥1100 |
+| Media | full content width · r-tile 14 · land clamp [1..16/10] cover · portrait 4/5 / contain+ambient · max min(72dvh,640) |
+| Action bar | 48h (52 phone) · r-ctl 12 · soft fill · zones: like \| comment+prompt “Escribe un comentario” \| share · hairline dividers · prompt hidden &lt;520 |
+| Comments | expand below bar 200ms · same composer |
+
+**Rule:** descripción arriba, media después, acciones en una fila completa. Split layout removed.
+
+### Ambient media
+
+When contain (crop would lose &gt;12%): same `src` blurred `scale(1.5) blur(40px) saturate(1.15) brightness(1.02) opacity 0.9` + surface tint 18% (dark black 25%) + vignette; foreground `object-fit:contain` r-10 + `--feed-img-shadow`. Cover when retained area ≥88%. `aria-hidden` backdrop; flat `--surface-hover` under `saveData`. Aspect reserved pre-load.
+
+### Composer / FAB / controls
+
+- Composer: two-tier (see Composer section); sticky “Crear post” observes composer card via IntersectionObserver.
+- Category filter: header cascade dropdown (after title, before search); FAB for create on narrow.
+- FAB: **only** `@container feed (max-width: 759px)`.
+
+### Acciones / omitidos
+
+| Acción | Estado |
+|--------|--------|
+| Like | EXISTS · optimistic · accent-wash when liked |
+| Comment | EXISTS · inline expand + API |
+| Share | client share/copy |
+| Save / Sort / Poll / video-create | **omit** |
+
+### Perf / a11y
+
+`content-visibility` (split ~560 / stacked ~640); `React.memo` PostCard; IO infinite scroll; article + labelled controls; DOM order head → caption → media → actions → comments (split via grid areas); reduced motion: no ambient fade / like pop / FAB hide / card shadow transition.
+
+
+---
+
 ## 7. Forms (web + mobile)
 
 Forms are **premium minimal**: calm cream/forest surfaces, lots of air, one yellow CTA, almost no ornament.
@@ -1855,7 +2117,7 @@ Respect `prefers-reduced-motion` on web; avoid continuous animation for essentia
 | UserMenu | Done | `UserMenu.tsx` |
 | UI kit (Card, Badge, Avatar, …) | Done | `web/components/ui/*` |
 | Breadcrumbs | **Hecho** | `BreadcrumbBar` / `PanelTopbar` |
-| Explorar FilterBar redesign | **Hecho** | `ExploreFilterBar` + dialog; rail opt-out `/explore`; split ≥960 |
+| Explorar FilterBar redesign | **Hecho** | `ExploreFilterBar` + dialog; rail **visible** en `/explore`; CQ tiers 1100/760 |
 | Switch primitive shared | Done | `web/components/ui/Switch.tsx` (+ settings + LocationPopover) |
 
 ### Deuda de UI conocida (verificado en código)
@@ -1874,6 +2136,72 @@ Respect `prefers-reduced-motion` on web; avoid continuous animation for essentia
 ---
 
 ## 15. Registro de cambios (Changelog)
+
+### 2026-11-30 — Feed composer two-tier
+- Redesigned `FeedComposer`: avatar+personalized input, hairline, quick-action pills (Foto/Carrusel); toolbar a11y.
+
+### 2026-11-30 — Feed stacked action bar
+- Single stacked PostCard on all widths; full-width action bar (like | comment prompt | share); split layout removed.
+
+### 2026-12-03 — Feed category in page header
+- Moved cascade CategoryDropdown into PanelTopbar / MobileChrome (after title, before search); removed sticky feed controls banner; `FeedCategoryFilterProvider` shares filter with page + header.
+
+### 2026-12-03 — Feed cascade CategoryDropdown
+- Shop-style cascade: master list + separate flyout box to the right for subs; sticky SubcategoryRow + Más/CategoryExplorer removed (dropdown only).
+
+### 2026-12-03 — Feed CategoryDropdown
+- Replaced main category pills with premium `CategoryDropdown` (trigger + animated panel); Más still opens explorer.
+
+### 2026-12-01 — Feed CategoryBar + subcategory explorer
+- Replaced `CategoryTrack` with icon-pill `CategoryBar`, `SubcategoryRow`, and `CategoryExplorer` (popover/sheet); `useCategoryFilter` SSOT; posts `subcategory` filter wired. Superseded pills by CategoryDropdown.
+
+### 2026-11-30 — Feed CategoryTrack
+- Replaced category dropdown/`SelectMenu` with sliding-pill `CategoryTrack` (radiogroup); removed SelectMenu. Superseded by CategoryBar.
+
+### 2026-11-30 — Feed category SelectMenu
+- Superseded by CategoryTrack then CategoryBar (SelectMenu removed; was feed-only).
+
+### 2026-11-30 — Feed full-width + split cards
+- Removed 720px column cap; shared `.nabbi-feed` max 1200 with `--feed-pad/gap/card-pad` CQ tiers; split 58/42 media posts ≥800; ambient backdrop; compact composer; FAB only &lt;760.
+- Stacked equal-width actions; text/poll always stacked; page-container pad zeroed via `:has(.nabbi-feed)`.
+
+### 2026-11-30 — Explorar results region + attribution reserve
+
+- Results dock is a flex sibling below the map (opaque, hairline); expanded grows `--explore-results-h` (map shrinks, never covers Google logo/attribution).
+- `--explore-attrib-h` (28/40) for bottom overlays; fitBounds bottom = attrib+gutter; drag toggle on bar header.
+
+### 2026-11-30 — Explorar overlay slots (no left-inset CSS)
+
+- Flex column map-region + results dock; overlay layer with left/top-center/bottom-center/top-right slots; controls never shift with panel width.
+- Gutters 12px; topbar glass on Explorar; attribution above dock; `--explore-left-inset` CSS removed (JS `leftChromePx` only).
+
+### 2026-11-30 — Feed premium redesign
+
+- Página Feed: h1 sr-only (título en topbar); columna max 720px; sticky controls (chips 36 + Crear post condicional); composer (avatar + pill + Foto/Carrusel); PostCard (caption arriba, media 100% width + blur portrait, actions, comments inline).
+- Sin sort/save/poll/video-create (API/create flow); share = navigator.share / copiar; FAB &lt;760; flat feed &lt;640; infinite scroll + skeletons. CSS `.nabbi-feed-*`.
+
+### 2026-11-30 — Explorar filters panel polish (spacing / elevation / insets)
+
+- Left panel hugs content (`height: auto` + max-height from safe zone); unified `--filters-pad` (20 / 16 card·sheet); widths `--filters-w` 272 / 296 @1160.
+- Elevation `--filters-shadow` + hairline overlay; footer in-flow “N resultados” + Ver lista; map `--explore-left-inset` for zoom/locate + centered pills (map not resized).
+- Chip/toggle/seg heights 36/40; selected = solid + check; DesignSystem §6f token table + anatomy updated.
+
+### 2026-11-30 — Explorar filters responsive (sheet / side / chips)
+
+- Variants: left ≥1000 · card 760–999 · sheet &lt;760 · side (w&lt;900 ∧ vh≤500); applied-chips row; swipe dismiss 96px/0.6px/ms; `pushState`+`popstate` back guard; visualViewport max-height; inert+scroll lock.
+- Touch densities 44–48; pill keeps label &lt;360 (drops chevron); expand control clears chips row.
+
+### 2026-11-30 — Explorar filters panel + overlay safe zones
+
+- Filtros: left panel ≥1000 / floating card / bottom sheet; shared `ExploreFilterFields`; immediate apply unchanged; LS `nabbi:explore-filters:v1`.
+- Safe zones `--explore-top` / `--explore-bottom` / `--explore-gutter`; fullscreen, zoom/locate, “Buscar al mover”, pills and Google attribution clear of topbar + results bar.
+- Left panel open → fitBounds/panBy/search-in-area + controls shift by `--explore-filters-w` (no map reflow).
+
+### 2026-11-30 — Explorar + Centro social: rail visible + drawer inset
+
+- `/explore` eliminado de `RAIL_OPT_OUT_PREFIXES`; Explorar usa la misma máquina A/B/C/D que Feed (preferencia `nabbi:rail:v2` global).
+- Drawer D: inset 12px, `var(--r-panel)` en 4 esquinas, scrim solo en modo modal; CSS fuera del bloque ≥1024.
+- Explorar: tiers CQ wide ≥1100 / compact 760–1099 / mobile &lt;760; overlays con `cqi` (sin `100vw`); un `ResizeObserver` en el map host con debounce 100ms + `transitionend` del shell.
 
 ### 2026-11-24 — Estilos: reglas de Tailwind (web)
 
@@ -2063,7 +2391,7 @@ Utilities (static strings / complete `Record` values) + **scoped** `profile-hero
 - **Connected-tab deprecated & removed** (cream connector, concave curves, icon tiles).
 - Active nav = `--glass-2` pill + shared sliding yellow indicator (`SidebarNavIndicator`, SSR fallback).
 - Spacing `--space-1..8`, radii `--r-panel/card/tile/ctl`, derived `--glass-*`, `--hairline-*`, `--glow-accent`, `--shadow-panel/float`, `--shell-on-frame`.
-- Sidebar 264 / 72; recents follows nav (`mt-6`); topbar borderless → glass on scroll; explore split lista+mapa (≥960 CQ) with FilterBar; `/explore` rail opt-out; Centro social shares panel surface.
+- Sidebar 264 / 72; recents follows nav (`mt-6`); topbar borderless → glass on scroll; Explorar map-fill + CQ tiers (1100/760); `/explore` rail **visible** (misma A/B/C/D); Centro social shares panel surface; drawer D inset 12px + `var(--r-panel)` all corners.
 - See Shell → Spacing / SidebarItem / Responsive matrix above.
 
 ### 2026-11-23 — Floating peek transition + lockup 0.85
@@ -2133,4 +2461,4 @@ Utilities (static strings / complete `Record` values) + **scoped** `profile-hero
 
 ---
 
-**Last updated:** 2026-11-23 — Mi cuenta CLIENT polish (code = source of truth).
+**Last updated:** 2026-12-03 — Feed category dropdown in page header (code = source of truth).

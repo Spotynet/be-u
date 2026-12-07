@@ -1,6 +1,13 @@
 "use client";
 
-import {useEffect, useRef, useState, type CSSProperties} from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import {createPortal} from "react-dom";
 import {
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
@@ -63,6 +70,8 @@ type Props = {
   allowExpand?: boolean;
   dockedPopup?: boolean;
   emptyResults?: boolean;
+  /** Wide-tier left filters panel width; shifts fitBounds / pan / visible search. */
+  leftChromePx?: number;
 };
 
 const AUTO_SEARCH_KEY = "nabbi:explore-autosearch:v1";
@@ -112,6 +121,84 @@ function radiusFromBounds(map: any): number {
   ];
   const max = Math.max(...corners.map((p: Coords) => haversineKm(center, p)));
   return Math.min(50, Math.max(1, max));
+}
+
+/** Visible-area center excluding left chrome (filters panel). */
+function visibleCenterAndRadius(
+  map: any,
+  maps: any,
+  leftChromePx: number,
+): {center: Coords; radiusKm: number} | null {
+  const c = map.getCenter();
+  if (!c) return null;
+  if (!leftChromePx || leftChromePx <= 0) {
+    return {center: {lat: c.lat(), lng: c.lng()}, radiusKm: radiusFromBounds(map)};
+  }
+  const div = map.getDiv() as HTMLElement | null;
+  if (!div) {
+    return {center: {lat: c.lat(), lng: c.lng()}, radiusKm: radiusFromBounds(map)};
+  }
+  const w = div.clientWidth;
+  const h = div.clientHeight;
+  const midX = leftChromePx + (w - leftChromePx) / 2;
+  const midY = h / 2;
+  try {
+    const overlay = new maps.OverlayView();
+    overlay.onAdd = function onAdd() {};
+    overlay.draw = function draw() {};
+    overlay.onRemove = function onRemove() {};
+    overlay.setMap(map);
+    const proj = overlay.getProjection?.();
+    if (proj?.fromContainerPixelToLatLng) {
+      const ll = proj.fromContainerPixelToLatLng(
+        new maps.Point(midX, midY),
+      );
+      overlay.setMap(null);
+      if (ll) {
+        const center = {lat: ll.lat(), lng: ll.lng()};
+        const b = map.getBounds();
+        if (!b) return {center, radiusKm: 10};
+        const ne = b.getNorthEast();
+        const sw = b.getSouthWest();
+        /* Approximate visible west edge from chrome */
+        const westPx = leftChromePx;
+        const westLl = proj.fromContainerPixelToLatLng(
+          new maps.Point(westPx, midY),
+        );
+        const eastLl = proj.fromContainerPixelToLatLng(
+          new maps.Point(w, midY),
+        );
+        const northLl = proj.fromContainerPixelToLatLng(
+          new maps.Point(midX, 0),
+        );
+        const southLl = proj.fromContainerPixelToLatLng(
+          new maps.Point(midX, h),
+        );
+        const corners: Coords[] = [];
+        if (westLl) corners.push({lat: westLl.lat(), lng: westLl.lng()});
+        if (eastLl) corners.push({lat: eastLl.lat(), lng: eastLl.lng()});
+        if (northLl) corners.push({lat: northLl.lat(), lng: northLl.lng()});
+        if (southLl) corners.push({lat: southLl.lat(), lng: southLl.lng()});
+        if (!corners.length) {
+          corners.push(
+            {lat: ne.lat(), lng: ne.lng()},
+            {lat: sw.lat(), lng: sw.lng()},
+          );
+        }
+        const max = Math.max(
+          ...corners.map((p) => haversineKm(center, p)),
+        );
+        return {
+          center,
+          radiusKm: Math.min(50, Math.max(1, max)),
+        };
+      }
+    }
+    overlay.setMap(null);
+  } catch {
+    /* fall through */
+  }
+  return {center: {lat: c.lat(), lng: c.lng()}, radiusKm: radiusFromBounds(map)};
 }
 
 function pinHtml(opts: {selected: boolean; hovered: boolean; photo?: string | null; initial?: string}) {
@@ -190,6 +277,7 @@ export function ExploreMap({
   allowExpand = true,
   dockedPopup = false,
   emptyResults = false,
+  leftChromePx = 0,
 }: Props) {
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstance = useRef<any>(null);
@@ -208,6 +296,8 @@ export function ExploreMap({
   );
   const listenersRef = useRef<any[]>([]);
   const warnOnce = useRef(false);
+  const leftChromeRef = useRef(leftChromePx);
+  leftChromeRef.current = leftChromePx;
   const [mapError, setMapError] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
   const [ready, setReady] = useState(false);
@@ -310,11 +400,16 @@ export function ExploreMap({
                     autoTimer.current = window.setTimeout(() => {
                       if (Date.now() - lastAutoAt.current < 1500) return;
                       lastAutoAt.current = Date.now();
-                      const r = radiusFromBounds(map);
-                      onBoundsSearch({lat: c.lat(), lng: c.lng()}, r);
+                      const visible = visibleCenterAndRadius(
+                        map,
+                        maps,
+                        leftChromeRef.current,
+                      );
+                      if (!visible) return;
+                      onBoundsSearch(visible.center, visible.radiusKm);
                       baseline.current = {
-                        lat: c.lat(),
-                        lng: c.lng(),
+                        lat: visible.center.lat,
+                        lng: visible.center.lng,
                         zoom: map.getZoom() ?? z,
                       };
                       setMoved(false);
@@ -411,22 +506,85 @@ export function ExploreMap({
     };
   }, [ready]);
 
-  /* ResizeObserver — preserve center */
+  /* One ResizeObserver on map host — debounce + shell transitionend; preserve center/zoom */
   useEffect(() => {
     const el = mapRef.current;
     const map = mapInstance.current;
     const maps = mapsApi.current;
     if (!el || !map || !maps || !ready) return;
-    const ro = new ResizeObserver(() => {
+
+    let timer: number | null = null;
+    const applyResize = () => {
       const c = map.getCenter();
       const z = map.getZoom();
       maps.event.trigger(map, "resize");
       if (c) map.setCenter(c);
       if (z != null) map.setZoom(z);
-    });
+    };
+    const schedule = () => {
+      if (timer != null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        applyResize();
+      }, 100);
+    };
+
+    const ro = new ResizeObserver(schedule);
     ro.observe(el);
-    return () => ro.disconnect();
+
+    const shell =
+      el.closest(".nabbi-shell") ??
+      document.querySelector(".nabbi-shell--with-sidebar, .nabbi-shell--provider");
+    const dock = el.closest(".nabbi-explore-workspace")?.querySelector(
+      ".nabbi-explore-results-dock",
+    );
+    const onTransitionEnd = (e: Event) => {
+      const te = e as TransitionEvent;
+      const prop = te.propertyName;
+      if (
+        prop !== "grid-template-columns" &&
+        prop !== "width" &&
+        prop !== "height"
+      ) {
+        return;
+      }
+      schedule();
+    };
+    shell?.addEventListener("transitionend", onTransitionEnd);
+    dock?.addEventListener("transitionend", onTransitionEnd);
+    /* Fallback if transitionend is missed while results height animates */
+    const fallback = window.setTimeout(applyResize, 300);
+
+    return () => {
+      ro.disconnect();
+      if (timer != null) window.clearTimeout(timer);
+      window.clearTimeout(fallback);
+      shell?.removeEventListener("transitionend", onTransitionEnd);
+      dock?.removeEventListener("transitionend", onTransitionEnd);
+    };
   }, [ready]);
+
+  /* Map padding: topbar + gutters; bottom = attribution reserve + gutter (bar is outside map). */
+  useEffect(() => {
+    const map = mapInstance.current;
+    if (!map || !ready) return;
+    const host = mapRef.current?.closest(
+      ".nabbi-explore-workspace",
+    ) as HTMLElement | null;
+    const cs = host ? getComputedStyle(host) : null;
+    const gutter = parseFloat(cs?.getPropertyValue("--explore-gutter") || "") || 12;
+    const attrib = parseFloat(cs?.getPropertyValue("--explore-attrib-h") || "") || 28;
+    const top = 64 + gutter;
+    const bottom = attrib + gutter;
+    const left = leftChromePx > 0 ? leftChromePx + gutter : gutter;
+    try {
+      map.setOptions({
+        padding: {top, right: gutter, bottom, left},
+      });
+    } catch {
+      /* older Maps builds may ignore padding */
+    }
+  }, [ready, leftChromePx]);
 
   /* Wheel cooperative hint */
   useEffect(() => {
@@ -609,7 +767,16 @@ export function ExploreMap({
           any = true;
         });
         if (any) {
-          const pad = {top: 48, right: 48, bottom: 48, left: 48 + PANEL_OFFSET_PX / 4};
+          const leftPad =
+            48 +
+            (leftChromePx > 0 ? leftChromePx + 12 : PANEL_OFFSET_PX / 4);
+          /* Bottom = attribution reserve + gutter (results bar is outside the map) */
+          const pad = {
+            top: 48,
+            right: 48,
+            bottom: 28 + 12,
+            left: leftPad,
+          };
           map.fitBounds(bounds, pad);
           maps.event.addListenerOnce(map, "idle", () => {
             const z = map.getZoom();
@@ -641,6 +808,7 @@ export function ExploreMap({
     zoom,
     userMovedMap,
     themeEpoch,
+    leftChromePx,
   ]);
 
   /* User location */
@@ -706,9 +874,10 @@ export function ExploreMap({
       const popupW = 296;
       const popupH = 280;
       const margin = 16;
+      const leftMin = margin + Math.max(0, leftChromePx);
       const left = Math.min(
-        Math.max(margin, x - popupW / 2),
-        Math.max(margin, rect.width - popupW - margin),
+        Math.max(leftMin, x - popupW / 2),
+        Math.max(leftMin, rect.width - popupW - margin),
       );
       const top = Math.min(
         Math.max(margin, y - popupH - 28),
@@ -724,16 +893,17 @@ export function ExploreMap({
       return;
     }
 
+    const panX = leftChromePx > 0 ? Math.round(leftChromePx / 2) : 0;
     if (prefersReducedMotion()) {
       map.setCenter({lat, lng});
-      map.panBy(0, -PANEL_OFFSET_PX / 4);
+      map.panBy(panX, -PANEL_OFFSET_PX / 4);
     } else {
       map.panTo({lat, lng});
-      map.panBy(0, -PANEL_OFFSET_PX / 4);
+      map.panBy(panX, -PANEL_OFFSET_PX / 4);
     }
     const t = window.setTimeout(placePopup, prefersReducedMotion() ? 0 : 220);
     return () => window.clearTimeout(t);
-  }, [selected, dockedPopup, ready, expanded]);
+  }, [selected, dockedPopup, ready, expanded, leftChromePx]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -746,14 +916,14 @@ export function ExploreMap({
 
   const searchHere = () => {
     const map = mapInstance.current;
+    const maps = mapsApi.current;
     if (!map || !onBoundsSearch) return;
-    const c = map.getCenter();
-    if (!c) return;
-    const radiusKm = radiusFromBounds(map);
-    onBoundsSearch({lat: c.lat(), lng: c.lng()}, radiusKm);
+    const visible = visibleCenterAndRadius(map, maps, leftChromePx);
+    if (!visible) return;
+    onBoundsSearch(visible.center, visible.radiusKm);
     baseline.current = {
-      lat: c.lat(),
-      lng: c.lng(),
+      lat: visible.center.lat,
+      lng: visible.center.lng,
       zoom: map.getZoom() ?? 12,
     };
     setMoved(false);
@@ -766,6 +936,163 @@ export function ExploreMap({
     const z = map.getZoom() ?? 12;
     map.setZoom(z + delta);
   };
+
+  const [slots, setSlots] = useState<{
+    bl: HTMLElement | null;
+    tc: HTMLElement | null;
+    bc: HTMLElement | null;
+    tr: HTMLElement | null;
+  }>({bl: null, tc: null, bc: null, tr: null});
+
+  useEffect(() => {
+    let alive = true;
+    const read = () => {
+      if (!alive) return;
+      setSlots({
+        bl: document.getElementById("explore-slot-bl"),
+        tc: document.getElementById("explore-slot-tc"),
+        bc: document.getElementById("explore-slot-bc"),
+        tr: document.getElementById("explore-slot-tr"),
+      });
+    };
+    read();
+    const id = window.requestAnimationFrame(read);
+    return () => {
+      alive = false;
+      window.cancelAnimationFrame(id);
+    };
+  }, [expanded, allowExpand]);
+
+  const portal = (node: ReactNode, el: HTMLElement | null) =>
+    el ? createPortal(node, el) : null;
+
+  const topCenterChrome = (
+    <>
+      {(refetching || loading) && !mapError ? (
+        <div className="nabbi-explore-map-pill" aria-live="polite">
+          <span
+            className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+            aria-hidden
+          />
+          Buscando...
+        </div>
+      ) : null}
+      {error ? (
+        <div className="nabbi-explore-map-pill nabbi-explore-map-pill--error">
+          {error}{" "}
+          {onRetry ? (
+            <button type="button" className="font-bold underline" onClick={onRetry}>
+              Reintentar
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {emptyResults && !loading && !refetching && !error ? (
+        <div className="nabbi-explore-map-pill" aria-live="polite">
+          Sin resultados en esta zona
+        </div>
+      ) : null}
+      {moved && onBoundsSearch && !loading && !refetching && !autoSearch ? (
+        <button
+          type="button"
+          onClick={searchHere}
+          className="nabbi-explore-search-here focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
+          <MagnifyingGlassIcon className="h-4 w-4" aria-hidden />
+          Buscar en esta zona
+        </button>
+      ) : null}
+    </>
+  );
+
+  const bottomCenterChrome = (
+    <label className="nabbi-explore-autosearch">
+      <span
+        className={
+          autoSearch
+            ? "nabbi-explore-autosearch__box is-checked"
+            : "nabbi-explore-autosearch__box"
+        }
+        aria-hidden>
+        {autoSearch ? (
+          <CheckIcon className="h-3.5 w-3.5" strokeWidth={2.5} />
+        ) : null}
+      </span>
+      <input
+        type="checkbox"
+        className="sr-only"
+        checked={autoSearch}
+        onChange={(e) => {
+          const v = e.target.checked;
+          setAutoSearch(v);
+          writeAutoSearch(v);
+        }}
+      />
+      {refetching ? "Buscando..." : "Buscar al mover el mapa"}
+      {refetching ? (
+        <span
+          className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+          aria-hidden
+        />
+      ) : null}
+    </label>
+  );
+
+  const bottomLeftChrome = (
+    <div
+      className="nabbi-explore-map-controls"
+      role="group"
+      aria-label="Controles del mapa">
+      <div className="nabbi-explore-zoom-card">
+        <button
+          type="button"
+          aria-label="Acercar"
+          onClick={() => zoomBy(1)}
+          className="nabbi-explore-map-ctrl">
+          <PlusIcon className="h-5 w-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="Alejar"
+          onClick={() => zoomBy(-1)}
+          className="nabbi-explore-map-ctrl">
+          <MinusIcon className="h-5 w-5" aria-hidden />
+        </button>
+      </div>
+      {userCoords || onRecenter ? (
+        <button
+          type="button"
+          aria-label="Mi ubicación"
+          disabled={locating}
+          onClick={() => onRecenter?.()}
+          className="nabbi-explore-map-ctrl nabbi-explore-map-ctrl--locate">
+          {locating ? (
+            <span
+              className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+              aria-hidden
+            />
+          ) : (
+            <MapPinIcon className="h-5 w-5" aria-hidden />
+          )}
+        </button>
+      ) : null}
+    </div>
+  );
+
+  const topRightChrome = allowExpand ? (
+    <button
+      type="button"
+      aria-label={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
+      aria-pressed={expanded}
+      title={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
+      onClick={() => onExpandedChange?.(!expanded)}
+      className="nabbi-explore-map-ctrl nabbi-explore-map-ctrl--expand">
+      {expanded ? (
+        <ArrowsPointingInIcon className="h-5 w-5" aria-hidden />
+      ) : (
+        <ArrowsPointingOutIcon className="h-5 w-5" aria-hidden />
+      )}
+    </button>
+  ) : null;
 
   if (mapError === "missing-key") {
     return (
@@ -820,27 +1147,6 @@ export function ExploreMap({
         Saltar al listado
       </a>
 
-      {(refetching || loading) && !mapError ? (
-        <div className="nabbi-explore-map-pill" aria-live="polite">
-          <span
-            className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-            aria-hidden
-          />
-          Buscando...
-        </div>
-      ) : null}
-
-      {error ? (
-        <div className="nabbi-explore-map-pill nabbi-explore-map-pill--error">
-          {error}{" "}
-          {onRetry ? (
-            <button type="button" className="font-bold underline" onClick={onRetry}>
-              Reintentar
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       {gestureHint ? (
         <div
           className={
@@ -850,53 +1156,6 @@ export function ExploreMap({
           }>
           Usa Ctrl + rueda para hacer zoom
         </div>
-      ) : null}
-
-      {emptyResults && !loading && !refetching && !error ? (
-        <div className="nabbi-explore-map-pill" aria-live="polite">
-          Sin resultados en esta zona
-        </div>
-      ) : null}
-
-      <label className="nabbi-explore-autosearch">
-        <span
-          className={
-            autoSearch
-              ? "nabbi-explore-autosearch__box is-checked"
-              : "nabbi-explore-autosearch__box"
-          }
-          aria-hidden>
-          {autoSearch ? (
-            <CheckIcon className="h-3.5 w-3.5" strokeWidth={2.5} />
-          ) : null}
-        </span>
-        <input
-          type="checkbox"
-          className="sr-only"
-          checked={autoSearch}
-          onChange={(e) => {
-            const v = e.target.checked;
-            setAutoSearch(v);
-            writeAutoSearch(v);
-          }}
-        />
-        {refetching ? "Buscando..." : "Buscar al mover el mapa"}
-        {refetching ? (
-          <span
-            className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-            aria-hidden
-          />
-        ) : null}
-      </label>
-
-      {moved && onBoundsSearch && !loading && !refetching && !autoSearch ? (
-        <button
-          type="button"
-          onClick={searchHere}
-          className="nabbi-explore-search-here focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary">
-          <MagnifyingGlassIcon className="h-4 w-4" aria-hidden />
-          Buscar en esta zona
-        </button>
       ) : null}
 
       <div ref={mapRef} className="absolute inset-0 h-full w-full" />
@@ -915,61 +1174,6 @@ export function ExploreMap({
             <span className="text-foreground-secondary"> · {tip.rating}</span>
           ) : null}
         </div>
-      ) : null}
-
-      <div
-        className="nabbi-explore-map-controls"
-        role="group"
-        aria-label="Controles del mapa">
-        <div className="nabbi-explore-zoom-card">
-          <button
-            type="button"
-            aria-label="Acercar"
-            onClick={() => zoomBy(1)}
-            className="nabbi-explore-map-ctrl">
-            <PlusIcon className="h-5 w-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            aria-label="Alejar"
-            onClick={() => zoomBy(-1)}
-            className="nabbi-explore-map-ctrl">
-            <MinusIcon className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-        {userCoords || onRecenter ? (
-          <button
-            type="button"
-            aria-label="Mi ubicación"
-            disabled={locating}
-            onClick={() => onRecenter?.()}
-            className="nabbi-explore-map-ctrl nabbi-explore-map-ctrl--locate">
-            {locating ? (
-              <span
-                className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
-                aria-hidden
-              />
-            ) : (
-              <MapPinIcon className="h-5 w-5" aria-hidden />
-            )}
-          </button>
-        ) : null}
-      </div>
-
-      {allowExpand ? (
-        <button
-          type="button"
-          aria-label={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
-          aria-pressed={expanded}
-          title={expanded ? "Salir de pantalla completa" : "Pantalla completa"}
-          onClick={() => onExpandedChange?.(!expanded)}
-          className="nabbi-explore-map-ctrl nabbi-explore-map-ctrl--expand">
-          {expanded ? (
-            <ArrowsPointingInIcon className="h-5 w-5" aria-hidden />
-          ) : (
-            <ArrowsPointingOutIcon className="h-5 w-5" aria-hidden />
-          )}
-        </button>
       ) : null}
 
       {selected ? (
@@ -995,6 +1199,11 @@ export function ExploreMap({
           />
         </div>
       ) : null}
+
+      {portal(bottomLeftChrome, slots.bl)}
+      {portal(topCenterChrome, slots.tc)}
+      {portal(bottomCenterChrome, slots.bc)}
+      {portal(topRightChrome, slots.tr)}
     </div>
   );
 }

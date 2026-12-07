@@ -1,23 +1,31 @@
 "use client";
 
-import {useEffect, useState} from "react";
-import Link from "next/link";
+import {useEffect, useState, type FormEvent} from "react";
 import {useRouter} from "next/navigation";
-import {PageHeaderRow, StackLayout} from "@/components/layout";
-import {usePageHeader} from "@/components/shell/usePageHeader";
+import {Textarea} from "@/components/ui/Textarea";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {isProviderRole} from "@/lib/roles";
+import {
+  CreateStudioLayout,
+  MediaDropzone,
+  SubcategoryChips,
+  LinkedItemPicker,
+  parseLinkedPicker,
+  appendLinkedFields,
+  type LinkedPickerValue,
+} from "@/features/posts/create";
 import {postApi, errorUtils} from "@/lib/api";
 
 export default function CreateCarouselPostPage() {
-  usePageHeader({title: "Nuevo carrusel", pageOwnsTitle: true});
   const router = useRouter();
   const {user, isInitializing} = useAuth();
-  const [content, setContent] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [content, setContent] = useState("");
+  const [subcategory, setSubcategory] = useState<string | null>(null);
+  const [linked, setLinked] = useState<LinkedPickerValue>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mediaError, setMediaError] = useState<string | undefined>();
 
   useEffect(() => {
     if (!isInitializing && user && !isProviderRole(user.role)) {
@@ -25,29 +33,27 @@ export default function CreateCarouselPostPage() {
     }
   }, [user, isInitializing, router]);
 
-  const onFiles = (list: FileList | null) => {
-    const next = Array.from(list || []).slice(0, 5);
-    setFiles(next);
-    setPreviews((prev) => {
-      prev.forEach((u) => URL.revokeObjectURL(u));
-      return next.map((f) => URL.createObjectURL(f));
-    });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (files.length < 2) {
-      setError("El carrusel necesita al menos 2 imágenes (máx. 5).");
+    if (files.length < 1) {
+      setMediaError("Agrega al menos una imagen (máx. 5).");
       return;
     }
+    setMediaError(undefined);
     setSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append("content", content.trim());
+      if (content.trim()) formData.append("content", content.trim());
       formData.append("post_type", "carousel");
       formData.append("allow_comments", "true");
       files.forEach((f) => formData.append("media", f));
+      const {linkedServiceId, linkedGroupSessionId} = parseLinkedPicker(linked);
+      appendLinkedFields(formData, {
+        linkedSubcategory: subcategory,
+        linkedServiceId,
+        linkedGroupSessionId,
+      });
       await postApi.createCarouselPost(formData);
       router.push("/feed");
     } catch (err) {
@@ -58,58 +64,41 @@ export default function CreateCarouselPostPage() {
   };
 
   return (
-    <StackLayout>
-      <PageHeaderRow
-        title="Nuevo carrusel"
-        meta={
-          <Link
-            href="/posts/create"
-            className="text-sm font-bold text-primary no-underline">
-            ← Formatos
-          </Link>
-        }
+    <CreateStudioLayout
+      title="Carrusel"
+      description="Hasta 5 fotos en una sola publicación."
+      submitting={submitting}
+      submitDisabled={submitting}
+      submitLabel="Publicar carrusel"
+      error={error}
+      onSubmit={handleSubmit}
+      stage={
+        <MediaDropzone
+          files={files}
+          onChange={(f) => {
+            setFiles(f);
+            setMediaError(undefined);
+          }}
+          max={5}
+          label="Imágenes"
+          hint="Hasta 5 fotos"
+          error={mediaError}
+        />
+      }>
+      <SubcategoryChips value={subcategory} onChange={setSubcategory} />
+      <LinkedItemPicker
+        value={linked}
+        onChange={setLinked}
+        subcategoryFilter={subcategory}
       />
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-bold text-foreground">Imágenes (2–5)</span>
-          <input type="file" accept="image/*" multiple onChange={(e) => onFiles(e.target.files)} />
-        </label>
-        {previews.length > 0 ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(90px,1fr))] gap-2">
-            {previews.map((src) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={src}
-                src={src}
-                alt=""
-                className="aspect-square w-full rounded-[10px] object-cover"
-              />
-            ))}
-          </div>
-        ) : null}
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-bold text-foreground">Texto (opcional)</span>
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            rows={4}
-            placeholder="Describe tu trabajo…"
-            className="rounded-[var(--control-radius)] border-[1.5px] border-primary/25 bg-card px-3 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
-        {error ? (
-          <div className="rounded-xl border border-error/40 bg-error/10 p-3 text-sm text-error">
-            {error}
-          </div>
-        ) : null}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="nabbi-btn nabbi-btn-accent w-full rounded-[var(--control-radius)] py-3.5 text-[15px] font-extrabold disabled:opacity-65">
-          {submitting ? "Publicando…" : "Publicar carrusel"}
-        </button>
-      </form>
-    </StackLayout>
+      <Textarea
+        label="Descripción"
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        rows={5}
+        placeholder="Describe tu trabajo…"
+        helperText="Opcional"
+      />
+    </CreateStudioLayout>
   );
 }

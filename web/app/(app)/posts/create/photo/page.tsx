@@ -1,40 +1,53 @@
 "use client";
 
-import {useState} from "react";
-import Link from "next/link";
+import {useState, type FormEvent} from "react";
 import {useRouter} from "next/navigation";
-import {PageHeaderRow, StackLayout} from "@/components/layout";
-import {usePageHeader} from "@/components/shell/usePageHeader";
+import {Textarea} from "@/components/ui/Textarea";
+import {
+  CreateStudioLayout,
+  MediaDropzone,
+  SubcategoryChips,
+  LinkedItemPicker,
+  parseLinkedPicker,
+  appendLinkedFields,
+  type LinkedPickerValue,
+} from "@/features/posts/create";
 import {postApi, errorUtils} from "@/lib/api";
 
 export default function CreatePhotoPostPage() {
-  usePageHeader({title: "Nueva foto", pageOwnsTitle: true});
   const router = useRouter();
+  const [files, setFiles] = useState<File[]>([]);
   const [content, setContent] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [subcategory, setSubcategory] = useState<string | null>(null);
+  const [linked, setLinked] = useState<LinkedPickerValue>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    media?: string;
+    content?: string;
+  }>({});
 
-  const onFile = (f: File | null) => {
-    setFile(f);
-    if (preview) URL.revokeObjectURL(preview);
-    setPreview(f ? URL.createObjectURL(f) : null);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!file) {
-      setError("Selecciona una imagen.");
-      return;
-    }
+    const next: typeof fieldErrors = {};
+    if (!files[0]) next.media = "Selecciona una imagen.";
+    if (!content.trim()) next.content = "Agrega una descripción.";
+    setFieldErrors(next);
+    if (Object.keys(next).length) return;
+
     setSubmitting(true);
     try {
       const formData = new FormData();
       formData.append("content", content.trim());
       formData.append("post_type", "photo");
-      formData.append("media", file);
+      formData.append("media", files[0]);
+      const {linkedServiceId, linkedGroupSessionId} = parseLinkedPicker(linked);
+      appendLinkedFields(formData, {
+        linkedSubcategory: subcategory,
+        linkedServiceId,
+        linkedGroupSessionId,
+      });
       await postApi.createPhotoPost(formData);
       router.push("/feed");
     } catch (err) {
@@ -45,58 +58,43 @@ export default function CreatePhotoPostPage() {
   };
 
   return (
-    <StackLayout>
-      <PageHeaderRow
-        title="Nueva foto"
-        meta={
-          <Link
-            href="/posts/create"
-            className="text-sm font-bold text-primary no-underline">
-            ← Formatos
-          </Link>
-        }
+    <CreateStudioLayout
+      title="Foto"
+      description="Comparte una imagen en el feed."
+      submitting={submitting}
+      submitDisabled={submitting}
+      error={error}
+      onSubmit={handleSubmit}
+      stage={
+        <MediaDropzone
+          files={files}
+          onChange={(f) => {
+            setFiles(f);
+            setFieldErrors((e) => ({...e, media: undefined}));
+          }}
+          max={1}
+          label="Imagen"
+          hint="JPG o PNG"
+          error={fieldErrors.media}
+        />
+      }>
+      <SubcategoryChips value={subcategory} onChange={setSubcategory} />
+      <LinkedItemPicker
+        value={linked}
+        onChange={setLinked}
+        subcategoryFilter={subcategory}
       />
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-bold text-foreground">Imagen</span>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => onFile(e.target.files?.[0] || null)}
-            required
-          />
-        </label>
-        {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={preview}
-            alt=""
-            className="max-h-[320px] w-full rounded-[var(--control-radius)] object-cover"
-          />
-        ) : null}
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-bold text-foreground">Texto (opcional)</span>
-          <textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            rows={4}
-            placeholder="Escribe un pie de foto…"
-            className="rounded-[var(--control-radius)] border-[1.5px] border-primary/25 bg-card px-3 py-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-          />
-        </label>
-        {error ? (
-          <div className="rounded-xl border border-error/40 bg-error/10 p-3 text-sm text-error">
-            {error}
-          </div>
-        ) : null}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="nabbi-btn nabbi-btn-accent w-full rounded-[var(--control-radius)] py-3.5 text-[15px] font-extrabold disabled:opacity-65">
-          {submitting ? "Publicando…" : "Publicar"}
-        </button>
-      </form>
-    </StackLayout>
+      <Textarea
+        label="Descripción"
+        value={content}
+        onChange={(e) => {
+          setContent(e.target.value);
+          setFieldErrors((fe) => ({...fe, content: undefined}));
+        }}
+        rows={5}
+        placeholder="Escribe algo sobre este trabajo…"
+        error={fieldErrors.content}
+      />
+    </CreateStudioLayout>
   );
 }

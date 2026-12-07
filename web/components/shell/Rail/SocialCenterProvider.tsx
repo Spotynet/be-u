@@ -20,6 +20,7 @@ import {
   providerApi,
   reservationApi,
 } from "@/lib/api";
+import {isProviderRole, normalizeRole} from "@/lib/roles";
 import {useRailOptional} from "./RailProvider";
 
 export type UpcomingReservation = {
@@ -62,7 +63,10 @@ type SocialCenterValue = {
 
 const SocialCenterContext = createContext<SocialCenterValue | null>(null);
 
-function mapReservation(raw: Record<string, unknown>): UpcomingReservation | null {
+function mapReservation(
+  raw: Record<string, unknown>,
+  asProvider = false,
+): UpcomingReservation | null {
   const id = Number(raw.id);
   if (!Number.isFinite(id)) return null;
   const date = String(
@@ -80,13 +84,21 @@ function mapReservation(raw: Record<string, unknown>): UpcomingReservation | nul
       service.title ||
       "Servicio",
   );
+  const clientDetails = raw.client_details as
+    | {name?: string | null}
+    | undefined;
   const counterpartName = String(
-    raw.provider_name ||
-      raw.public_profile_name ||
-      raw.place_name ||
-      raw.professional_name ||
-      raw.client_name ||
-      "—",
+    asProvider
+      ? raw.client_name ||
+          clientDetails?.name ||
+          raw.provider_name ||
+          "Cliente"
+      : raw.provider_name ||
+          raw.public_profile_name ||
+          raw.place_name ||
+          raw.professional_name ||
+          raw.client_name ||
+          "—",
   );
   return {
     id,
@@ -125,9 +137,12 @@ function mapSuggestion(raw: Record<string, unknown>): SuggestedProfile | null {
 }
 
 export function SocialCenterProvider({children}: {children: ReactNode}) {
-  const {isAuthenticated} = useAuth();
+  const {isAuthenticated, user} = useAuth();
   const notifications = useNotificationsOptional();
   const rail = useRailOptional();
+  const role = normalizeRole(user?.role);
+  const asProvider = isProviderRole(role);
+  const asPlace = role === "PLACE";
 
   const [upcoming, setUpcoming] = useState<SectionState<UpcomingReservation>>({
     items: [],
@@ -155,12 +170,28 @@ export function SocialCenterProvider({children}: {children: ReactNode}) {
     upcomingAbort.current = ac;
     setUpcoming((s) => ({...s, loading: true, error: null}));
     try {
-      const res = await reservationApi.getMyReservations({filter: "upcoming"});
+      let rows: Record<string, unknown>[] = [];
+      if (!asProvider) {
+        const res = await reservationApi.getMyReservations({
+          filter: "upcoming",
+        });
+        rows = (res.data?.results || []) as Record<string, unknown>[];
+      } else if (asPlace) {
+        const res = await reservationApi.getTeamReservations();
+        rows = (res.data?.results || []) as Record<string, unknown>[];
+      } else {
+        const res = await reservationApi.getIncomingReservations();
+        rows = (res.data?.results || []) as Record<string, unknown>[];
+      }
       if (ac.signal.aborted) return;
-      const rows = (res.data?.results || []) as Record<string, unknown>[];
       const items = rows
-        .map(mapReservation)
+        .map((r) => mapReservation(r, asProvider))
         .filter((x): x is UpcomingReservation => Boolean(x))
+        .filter((x) => {
+          if (!asProvider) return true;
+          const s = x.status.toUpperCase();
+          return s === "PENDING" || s === "CONFIRMED";
+        })
         .slice(0, 2);
       setUpcoming({items, loading: false, error: null});
     } catch (err) {
@@ -171,7 +202,7 @@ export function SocialCenterProvider({children}: {children: ReactNode}) {
         error: errorUtils.getErrorMessage(err),
       });
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, asProvider, asPlace]);
 
   const refreshSuggestions = useCallback(async () => {
     if (!isAuthenticated) return;

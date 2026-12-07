@@ -78,6 +78,22 @@ class PostViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        request = self.request
+        if request and request.user and request.user.is_authenticated:
+            from favorites.models import Favorite
+            post_ct = ContentType.objects.get_for_model(Post)
+            context['saved_post_ids'] = set(
+                Favorite.objects.filter(
+                    user=request.user,
+                    content_type=post_ct,
+                ).values_list('object_id', flat=True)
+            )
+        else:
+            context['saved_post_ids'] = set()
+        return context
+
     def retrieve(self, request, *args, **kwargs):
         """Return a single post."""
         instance = self.get_object()

@@ -9,7 +9,8 @@ import {useRail} from "./RailProvider";
 import {RAIL_PANEL_ID} from "@/components/shell/rail-config";
 
 /**
- * Topbar: ≥1280 toggles open/mini; 1024–1279 opens overlay C; opt-out → drawer.
+ * Topbar: ≥1280 toggles open/mini; 1024–1279 opens overlay C;
+ * &lt;1024 or remaining opt-out routes → drawer.
  * Hidden below 1024 via showTopbarToggle (except opt-out routes).
  */
 export function RailToggleButton({className = ""}: {className?: string}) {

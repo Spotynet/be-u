@@ -8,6 +8,7 @@ import {
   HeartIcon,
   MagnifyingGlassIcon,
   NewspaperIcon,
+  PlusIcon,
   RectangleStackIcon,
   UserCircleIcon,
   UserGroupIcon,
@@ -294,20 +295,15 @@ export type SidebarCta = {
 };
 
 /**
- * Optional primary CTA under the logo.
- * Skip when the target equals an existing nav item (e.g. CLIENT /explore).
- * PRO/PLACE: creation flow at /posts/create (no dedicated "Nueva reserva" route).
+ * Compact create-post control in the sidebar profile block
+ * (below identity fields, above the nav divider).
  */
 export function sidebarCtaForRole(role?: string | null): SidebarCta | null {
-  const r = normalizeAppRole(role);
-  if (r === "CLIENT") {
-    /* /explore is already in PRINCIPAL nav — no duplicate CTA */
-    return null;
-  }
+  if (role == null || role === "") return null;
   return {
     href: "/posts/create",
-    label: "Crear publicación",
-    icon: NewspaperIcon,
+    label: "Crear post",
+    icon: PlusIcon,
   };
 }
 

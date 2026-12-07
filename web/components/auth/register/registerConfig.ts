@@ -1,43 +1,15 @@
 import type {RegisterRole} from "./types";
+import {
+  MAIN_CATEGORIES as SHARED_MAIN,
+  SUB_CATEGORIES as SHARED_SUB,
+} from "@/constants/categories";
 
-export const MAIN_CATEGORIES = [
-  {id: "belleza", name: "Belleza"},
-  {id: "bienestar", name: "Bienestar"},
-  {id: "mascotas", name: "Mascotas"},
-] as const;
+export const MAIN_CATEGORIES = SHARED_MAIN;
 
-export const SUB_CATEGORIES: Record<string, Array<{id: string; name: string}>> = {
-  belleza: [
-    {id: "cabello", name: "Cabello"},
-    {id: "pestanas", name: "Pestañas"},
-    {id: "cejas", name: "Cejas"},
-    {id: "maquillaje_peinado", name: "Maquillaje"},
-    {id: "manos_pies", name: "Manos y pies"},
-    {id: "faciales", name: "Faciales"},
-    {id: "barberia", name: "Barbería"},
-  ],
-  bienestar: [
-    {id: "spa_relajacion", name: "Spa"},
-    {id: "yoga", name: "Yoga"},
-    {id: "meditacion", name: "Meditación"},
-    {id: "access_bar", name: "Access Bars"},
-    {id: "pilates", name: "Pilates"},
-    {id: "breathwork", name: "Breathwork"},
-    {id: "acupuntura", name: "Acupuntura"},
-    {id: "fisioterapia", name: "Fisioterapia"},
-    {id: "psicoterapia_coaching", name: "Psicoterapia"},
-    {id: "terapia_holistica", name: "Holística"},
-    {id: "nutricion_alimentacion", name: "Nutrición"},
-  ],
-  mascotas: [
-    {id: "estetica_mascotas", name: "Estética"},
-    {id: "spa_mascotas", name: "Spa"},
-    {id: "cuidadores", name: "Cuidadores"},
-    {id: "paseadores", name: "Paseadores"},
-    {id: "guarderias", name: "Guarderías"},
-    {id: "otros", name: "Otros"},
-  ],
-};
+export const SUB_CATEGORIES: Record<string, Array<{id: string; name: string}>> =
+  Object.fromEntries(
+    Object.entries(SHARED_SUB).map(([k, v]) => [k, v.map((s) => ({...s}))]),
+  );
 
 /** Per-role field flags — same surface as the previous single-page register form. */
 export const ROLE_FIELD_CONFIG: Record<

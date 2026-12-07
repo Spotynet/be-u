@@ -11,7 +11,8 @@ const FOCUSABLE =
   'a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
 /**
- * State D — modal right drawer / sheet (&lt;1024 or opt-out routes).
+ * State D — modal right drawer / sheet (&lt;1024 or remaining opt-out routes).
+ * Inset 12px + PanelSurface radius on all corners; scrim only in this mode.
  */
 export function SocialCenterDrawer() {
   const {drawerOpen, closeDrawer, pendingSection, clearPendingSection, focusSection} =
@@ -85,7 +86,7 @@ export function SocialCenterDrawer() {
         ref={panelRef}
         id={RAIL_PANEL_ID}
         className="nabbi-social-drawer__panel"
-        radius="drawer-end"
+        radius="panel"
         scroll={false}
         role="dialog"
         aria-modal="true"

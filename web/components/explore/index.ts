@@ -7,6 +7,14 @@ export {ExploreFilterDialog} from "./ExploreFilterDialog";
 export {ExploreFiltersColumn} from "./ExploreFiltersColumn";
 export {ExploreFiltersBar} from "./ExploreFiltersBar";
 export {ExploreFiltersBadge} from "./ExploreFiltersBadge";
+export {ExploreFilterFields} from "./ExploreFilterFields";
+export {ExploreAppliedChips} from "./ExploreAppliedChips";
+export type {FilterSectionId} from "./ExploreAppliedChips";
+export {
+  ExploreFiltersPanel,
+  filtersVariantFromWidth,
+} from "./ExploreFiltersPanel";
+export type {FiltersVariant} from "./ExploreFiltersPanel";
 export {ExploreSearchHeader} from "./ExploreSearchHeader";
 export {ExploreFiltersTrigger} from "./ExploreFiltersTrigger";
 export {ExploreResultsList} from "./ExploreResultsList";

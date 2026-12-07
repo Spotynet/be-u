@@ -1,7 +1,14 @@
 "use client";
 
-import {type KeyboardEvent, type ReactNode, type Ref} from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {createPortal} from "react-dom";
+import {XMarkIcon} from "@heroicons/react/24/outline";
 import type {PopoverPos} from "./types";
 import {SearchBox} from "./SearchBox";
 
@@ -25,6 +32,16 @@ type Props = {
   multiSelectable?: boolean;
   footer?: ReactNode;
   children: ReactNode;
+  /** Sheet header title (e.g. "Categoría"). */
+  title?: string;
+  titleId?: string;
+  /** Extra class on popover/sheet panel (complete static string). */
+  panelClassName?: string;
+  /** Inline style vars for sheet drag (runtime only). */
+  sheetStyle?: CSSProperties;
+  onSheetPointerDown?: (e: ReactPointerEvent<HTMLElement>) => void;
+  onSheetPointerMove?: (e: ReactPointerEvent<HTMLElement>) => void;
+  onSheetPointerUp?: (e: ReactPointerEvent<HTMLElement>) => void;
 };
 
 export function DropdownSurface({
@@ -46,6 +63,13 @@ export function DropdownSurface({
   multiSelectable,
   footer,
   children,
+  title,
+  titleId,
+  panelClassName = "",
+  sheetStyle,
+  onSheetPointerDown,
+  onSheetPointerMove,
+  onSheetPointerUp,
 }: Props) {
   if (!open || typeof document === "undefined") return null;
 
@@ -65,13 +89,15 @@ export function DropdownSurface({
       className="cd-list scroll-premium"
       id={listId}
       role="listbox"
+      tabIndex={0}
       aria-multiselectable={multiSelectable || undefined}
+      aria-labelledby={titleId}
       style={
         !sheet && pos
           ? {
               maxHeight: Math.max(
                 80,
-                pos.maxHeight - (showSearch ? 52 : 0) - (footer ? 52 : 0)
+                pos.maxHeight - (showSearch ? 52 : 0) - (footer ? 52 : 0),
               ),
             }
           : undefined
@@ -82,6 +108,7 @@ export function DropdownSurface({
   );
 
   if (sheet) {
+    const sheetClass = ["cd-sheet", panelClassName].filter(Boolean).join(" ");
     return createPortal(
       <div className="cd-sheet-root" role="presentation">
         <button
@@ -92,26 +119,58 @@ export function DropdownSurface({
         />
         <div
           ref={panelRef}
-          className="cd-sheet"
+          className={sheetClass}
           role="dialog"
           aria-modal="true"
+          aria-labelledby={titleId}
+          tabIndex={-1}
+          style={sheetStyle}
           onKeyDown={onKeyDown}>
-          <div className="cd-sheet__handle" aria-hidden="true" />
+          <div
+            className="cd-sheet__chrome"
+            onPointerDown={onSheetPointerDown}
+            onPointerMove={onSheetPointerMove}
+            onPointerUp={onSheetPointerUp}
+            onPointerCancel={onSheetPointerUp}>
+            <div className="cd-sheet__handle" aria-hidden="true" />
+            {title ? (
+              <div className="cd-sheet__header">
+                <h2 id={titleId} className="cd-sheet__title" tabIndex={-1}>
+                  {title}
+                </h2>
+                <button
+                  type="button"
+                  className="cd-sheet__close"
+                  aria-label="Cerrar"
+                  onClick={onClose}>
+                  <XMarkIcon aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
           {search}
           {list}
           {footer}
         </div>
       </div>,
-      document.body
+      document.body,
     );
   }
 
   if (!pos) return null;
 
+  const popClass = [
+    "cd-popover",
+    pos.side === "top" ? "cd-popover--top" : "cd-popover--bottom",
+    panelClassName,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return createPortal(
     <div
       ref={panelRef}
-      className={`cd-popover cd-popover--${pos.side}`}
+      className={popClass}
       style={{
         top: pos.side === "bottom" ? pos.top : undefined,
         bottom: pos.side === "top" ? window.innerHeight - pos.top : undefined,
@@ -124,6 +183,6 @@ export function DropdownSurface({
       {list}
       {footer}
     </div>,
-    document.body
+    document.body,
   );
 }

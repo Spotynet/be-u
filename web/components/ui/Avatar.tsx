@@ -7,6 +7,8 @@ const SIZE = {
   sm: "h-8 w-8 text-xs",
   md: "h-9 w-9 text-sm",
   lg: "h-10 w-10 text-sm",
+  /** 44px — feed composer / post header */
+  feed: "h-11 w-11 text-sm",
   xl: "h-12 w-12 text-base",
 } as const;
 

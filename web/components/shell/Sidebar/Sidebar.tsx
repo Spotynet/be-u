@@ -132,28 +132,6 @@ function SidebarChrome({
         ) : null}
       </div>
 
-      {cta && !rail ? (
-        <div className="px-3 pt-1">
-          <Link
-            href={cta.href}
-            onClick={onDrawerClose}
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-secondary px-4 text-[14px] font-bold text-secondary-foreground no-underline transition-colors hover:bg-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--shell-frame-mid)]">
-            <cta.icon className="h-5 w-5" aria-hidden />
-            {cta.label}
-          </Link>
-        </div>
-      ) : null}
-      {cta && rail ? (
-        <div className="flex justify-center pt-1">
-          <Link
-            href={cta.href}
-            aria-label={cta.label}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-secondary-foreground no-underline hover:bg-secondary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--shell-frame-mid)]">
-            <cta.icon className="h-5 w-5" aria-hidden />
-          </Link>
-        </div>
-      ) : null}
-
       <div className="nabbi-sidebar__nav-divider shrink-0" aria-hidden />
 
       <div className="nabbi-sidebar-profile-wrap shrink-0 px-0 py-0">
@@ -162,6 +140,29 @@ function SidebarChrome({
           mountPopover={mountUserOverlay !== false}
           active={userBlockActive}
         />
+        {cta ? (
+          rail ? (
+            <div className="nabbi-sidebar-create-wrap nabbi-sidebar-create-wrap--rail">
+              <Link
+                href={cta.href}
+                aria-label={cta.label}
+                className="nabbi-sidebar-create nabbi-sidebar-create--rail"
+                onClick={onDrawerClose}>
+                <cta.icon className="nabbi-sidebar-create__icon" aria-hidden />
+              </Link>
+            </div>
+          ) : (
+            <div className="nabbi-sidebar-create-wrap">
+              <Link
+                href={cta.href}
+                className="nabbi-sidebar-create"
+                onClick={onDrawerClose}>
+                <cta.icon className="nabbi-sidebar-create__icon" aria-hidden />
+                {cta.label}
+              </Link>
+            </div>
+          )
+        ) : null}
       </div>
 
       {!rail ? (

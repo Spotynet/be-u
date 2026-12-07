@@ -3,7 +3,9 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from users.models import ProfessionalProfile, PlaceProfile, PublicProfile
+from posts.models import Post
 from .models import Favorite
 from .serializers import FavoriteSerializer, FavoriteCreateSerializer, FavoriteStatsSerializer
 
@@ -15,9 +17,39 @@ class FavoriteViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     
     def get_queryset(self):
-        """Get favorites for the current user"""
+        """Get favorites for the current user (prefetch GFK targets to avoid N+1)."""
         user = self.request.user
-        return Favorite.objects.filter(user=user)
+        qs = (
+            Favorite.objects.filter(user=user)
+            .select_related("content_type")
+            .prefetch_related(
+                GenericPrefetch(
+                    "content_object",
+                    [
+                        ProfessionalProfile.objects.select_related(
+                            "user", "user__public_profile"
+                        ),
+                        PlaceProfile.objects.select_related(
+                            "user", "user__public_profile"
+                        ),
+                        PublicProfile.objects.select_related("user"),
+                        Post.objects.select_related(
+                            "author", "author__public_profile"
+                        ).prefetch_related("media"),
+                    ],
+                )
+            )
+        )
+
+        kind = (self.request.query_params.get("kind") or "").strip().lower()
+        if kind == "profile":
+            qs = qs.filter(
+                content_type__model__in=["professionalprofile", "placeprofile"]
+            )
+        elif kind == "post":
+            qs = qs.filter(content_type__model="post")
+
+        return qs
     
     def create(self, request, *args, **kwargs):
         """Create a new favorite"""
@@ -69,6 +101,9 @@ class FavoriteViewSet(viewsets.ModelViewSet):
             ).count(),
             'places_count': favorites.filter(
                 content_type__model='placeprofile'
+            ).count(),
+            'posts_count': favorites.filter(
+                content_type__model='post'
             ).count(),
         }
         
@@ -137,4 +172,3 @@ class FavoriteViewSet(viewsets.ModelViewSet):
                 })
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-

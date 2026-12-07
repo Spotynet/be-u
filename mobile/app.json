@@ -4,7 +4,7 @@
     "slug": "nabbi",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/nabbi_logo.png",
+    "icon": "./assets/images/app-icon.png",
     "scheme": "nabbi",
     "userInterfaceStyle": "automatic",
     "ios": {

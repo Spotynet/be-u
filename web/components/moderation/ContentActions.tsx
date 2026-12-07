@@ -22,6 +22,9 @@ type Props = {
   authorUserId?: number | null;
   onBlocked?: (userId: number) => void;
   loginNext?: string;
+  /** Optional class for the kebab trigger (feed uses ghost circle). */
+  triggerClassName?: string;
+  triggerLabel?: string;
 };
 
 export function ContentActions({
@@ -30,6 +33,8 @@ export function ContentActions({
   authorUserId,
   onBlocked,
   loginNext,
+  triggerClassName,
+  triggerLabel = "Opciones de contenido",
 }: Props) {
   const {isAuthenticated} = useAuth();
   const router = useRouter();
@@ -96,18 +101,11 @@ export function ContentActions({
       <button
         type="button"
         onClick={openModal}
-        aria-label="Opciones de contenido"
-        style={{
-          background: "transparent",
-          border: "1px solid rgba(18,33,26,0.12)",
-          borderRadius: 8,
-          padding: "4px 10px",
-          fontWeight: 800,
-          color: "#64748b",
-          cursor: "pointer",
-          fontSize: 14,
-          lineHeight: 1,
-        }}>
+        aria-label={triggerLabel}
+        aria-haspopup="menu"
+        className={
+          triggerClassName || "nabbi-content-actions-trigger"
+        }>
         ···
       </button>
 

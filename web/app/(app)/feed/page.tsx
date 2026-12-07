@@ -1,40 +1,53 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useRouter} from "next/navigation";
-import {RectangleStackIcon} from "@heroicons/react/24/outline";
+import {
+  PlusIcon,
+  RectangleStackIcon,
+} from "@heroicons/react/24/outline";
 import {useAuth} from "@/features/auth/hooks/useAuth";
 import {useFeed} from "@/features/posts/hooks/useFeed";
+import {useFeedCategoryFilter} from "@/features/posts/FeedCategoryFilterContext";
 import {PostCard} from "@/components/posts/PostCard";
-import {CategoryChipBar} from "@/components/marketplace";
-import {
-  CardHeader,
-  PageHeaderRow,
-  StackLayout,
-} from "@/components/layout";
+import {FeedComposer} from "@/components/feed/FeedComposer";
+import {StackLayout} from "@/components/layout";
 import {usePageHeader} from "@/components/shell/usePageHeader";
 import {loginHref} from "@/lib/authGate";
 import {postAuthorUserId} from "@/lib/posts";
 
 export default function FeedPage() {
-  const [category, setCategory] = useState<string>("");
   const [blockedUsers, setBlockedUsers] = useState<number[]>([]);
-  const {posts, loading, error, toggleLike} = useFeed(category || undefined);
-  const {isAuthenticated} = useAuth();
+  const [fabHidden, setFabHidden] = useState(false);
+  const [liveMsg, setLiveMsg] = useState("");
+
+  const filter = useFeedCategoryFilter();
+
+  const {
+    posts,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    toggleLike,
+    toggleSave,
+    loadMore,
+    reload,
+    patchPost,
+  } = useFeed(filter.categoryParam, filter.subcategoryParam);
+
+  const {isAuthenticated, user} = useAuth();
   const router = useRouter();
+
+  const composerRef = useRef<HTMLElement | null>(null);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const lastScrollY = useRef(0);
+  const prevCount = useRef(0);
 
   usePageHeader({title: "Feed", pageOwnsTitle: true});
 
   const requireLogin = (next: string) => {
     router.push(loginHref(next));
-  };
-
-  const handleLike = async (id: number) => {
-    if (!isAuthenticated) {
-      requireLogin("/feed");
-      return;
-    }
-    await toggleLike(id);
   };
 
   const handleCreatePost = () => {
@@ -45,106 +58,244 @@ export default function FeedPage() {
     router.push("/posts/create");
   };
 
+  const handleLike = async (id: number) => {
+    if (!isAuthenticated) {
+      requireLogin("/feed");
+      return;
+    }
+    await toggleLike(id);
+  };
+
+  const handleSave = async (id: number) => {
+    if (!isAuthenticated) {
+      requireLogin("/feed");
+      return;
+    }
+    await toggleSave(id);
+  };
+
   const visiblePosts = posts.filter((post) => {
     const authorId = postAuthorUserId(post);
     return !authorId || !blockedUsers.includes(authorId);
   });
 
+  const userName =
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() ||
+    user?.username ||
+    "Tú";
+  const userAvatar = user?.profilePicture || null;
+
+  const canCreate = isAuthenticated;
+  const hasCategory = Boolean(filter.selectedCategoryId);
+
+  /* Infinite scroll */
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const root = document.querySelector(
+      ".nabbi-shell-panel__scroll",
+    ) as Element | null;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e?.isIntersecting) loadMore();
+      },
+      {root, rootMargin: "600px 0px"},
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loadMore, visiblePosts.length]);
+
+  /* FAB hide on scroll down */
+  useEffect(() => {
+    const root = document.querySelector(
+      ".nabbi-shell-panel__scroll",
+    ) as HTMLElement | null;
+    if (!root) return;
+    const onScroll = () => {
+      const y = root.scrollTop;
+      const dy = y - lastScrollY.current;
+      lastScrollY.current = y;
+      if (Math.abs(dy) < 4) return;
+      setFabHidden(dy > 0 && y > 80);
+    };
+    root.addEventListener("scroll", onScroll, {passive: true});
+    return () => root.removeEventListener("scroll", onScroll);
+  }, []);
+
+  /* Live region after pagination */
+  useEffect(() => {
+    if (loading) return;
+    const n = visiblePosts.length;
+    if (prevCount.current > 0 && n > prevCount.current) {
+      const added = n - prevCount.current;
+      setLiveMsg(
+        added === 1
+          ? "1 publicación nueva cargada"
+          : `${added} publicaciones nuevas cargadas`,
+      );
+      const t = window.setTimeout(() => setLiveMsg(""), 1200);
+      prevCount.current = n;
+      return () => window.clearTimeout(t);
+    }
+    prevCount.current = n;
+  }, [visiblePosts.length, loading]);
+
   return (
     <StackLayout>
-      <PageHeaderRow
-        title="Feed"
-        description="Ideas, trabajos y novedades de profesionales y lugares en nabbi."
-        actions={
-          <button
-            type="button"
-            onClick={handleCreatePost}
-            className="nabbi-btn nabbi-btn-accent shrink-0 !px-4 !py-2.5 !text-[13px]">
-            Crear post
-          </button>
-        }
-      />
-
-      <section className="rounded-[var(--card-radius)] border border-card-border bg-card p-[var(--card-pad)] shadow-card">
-        <CardHeader
-          title="Categorías"
-          icon={RectangleStackIcon}
-          actions={
-            <span className="rounded-full bg-primary-light px-2.5 py-1 text-[12px] font-bold tabular-nums text-primary-dark">
-              {loading ? "…" : `${visiblePosts.length}`}
-            </span>
-          }
-        />
-        <div className="mt-3">
-          <CategoryChipBar
-            value={category}
-            onChange={setCategory}
-            allLabel="Todas"
-            surface="card"
-            padInline="0"
-          />
+      <div className="nabbi-feed-root">
+        <a href="#feed-list" className="nabbi-feed__skip">
+          Saltar al feed
+        </a>
+        <h1 className="sr-only">Feed</h1>
+        <div className="nabbi-feed-live" aria-live="polite">
+          {liveMsg}
         </div>
-      </section>
 
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4">
-        {loading ? (
-          <div className="space-y-4">
-            {[0, 1].map((i) => (
-              <div
-                key={i}
-                className="overflow-hidden rounded-[var(--card-radius)] border border-card-border bg-card"
-                aria-hidden>
-                <div className="flex items-center gap-3 px-3.5 py-3">
-                  <div className="h-10 w-10 rounded-full bg-primary-light" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-3 w-1/3 rounded bg-primary-light" />
-                    <div className="h-2.5 w-1/4 rounded bg-background" />
+        <div className="nabbi-feed">
+          <div id="feed-list-top" />
+
+          {canCreate && !loading ? (
+            <FeedComposer
+              ref={composerRef}
+              isAuthenticated={isAuthenticated}
+              user={{
+                name: userName,
+                firstName: user?.firstName,
+                avatar: userAvatar,
+                role: user?.role,
+              }}
+            />
+          ) : null}
+
+          <div id="feed-list" className="nabbi-feed__list">
+            {loading ? (
+              <>
+                {canCreate ? (
+                  <div
+                    className="nabbi-feed-skel nabbi-feed-skel--composer"
+                    aria-hidden>
+                    <div className="nabbi-feed-skel__tier1">
+                      <div className="nabbi-feed-skel__av" />
+                      <div className="nabbi-feed-skel__pill" />
+                    </div>
+                    <div className="nabbi-feed-skel__actions">
+                      <div className="nabbi-feed-skel__act" />
+                      <div className="nabbi-feed-skel__act" />
+                      <div className="nabbi-feed-skel__act" />
+                    </div>
                   </div>
-                </div>
-                <div className="aspect-[4/5] max-h-[420px] bg-primary-light" />
-                <div className="space-y-2 p-3.5">
-                  <div className="h-3 w-4/5 rounded bg-primary-light" />
-                  <div className="h-3 w-2/5 rounded bg-background" />
-                </div>
+                ) : null}
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="nabbi-feed-skel nabbi-feed-skel--stack"
+                    aria-hidden>
+                    <div className="nabbi-feed-skel__row">
+                      <div className="nabbi-feed-skel__av" />
+                      <div className="nabbi-feed-skel__lines">
+                        <div className="nabbi-feed-skel__bar nabbi-feed-skel__bar--name" />
+                        <div className="nabbi-feed-skel__bar nabbi-feed-skel__bar--meta" />
+                      </div>
+                    </div>
+                    <div className="nabbi-feed-skel__bar nabbi-feed-skel__bar--cap" />
+                    <div className="nabbi-feed-skel__bar nabbi-feed-skel__bar--cap2" />
+                    <div className="nabbi-feed-skel__bar nabbi-feed-skel__bar--cap3" />
+                    <div className="nabbi-feed-skel__media" />
+                    <div className="nabbi-feed-skel__abar" />
+                  </div>
+                ))}
+              </>
+            ) : null}
+
+            {error ? (
+              <div className="nabbi-feed-error" role="alert">
+                {error}
+                <button
+                  type="button"
+                  className="nabbi-feed-error__btn"
+                  onClick={() => reload()}>
+                  Reintentar
+                </button>
               </div>
+            ) : null}
+
+            {!loading && !error && visiblePosts.length === 0 ? (
+              <div className="nabbi-feed-empty">
+                <span className="nabbi-feed-empty__icon" aria-hidden>
+                  <RectangleStackIcon className="h-7 w-7" />
+                </span>
+                <p className="nabbi-feed-empty__title">
+                  Aún no hay publicaciones
+                </p>
+                <p className="nabbi-feed-empty__desc">
+                  {hasCategory
+                    ? "Prueba otra categoría o vuelve a Todas."
+                    : "Sé el primero en compartir un trabajo, tip o novedad con la comunidad."}
+                </p>
+                {hasCategory ? (
+                  <button
+                    type="button"
+                    className="nabbi-btn nabbi-btn-primary"
+                    onClick={() => filter.clearAll()}>
+                    Ver todas
+                  </button>
+                ) : canCreate ? (
+                  <button
+                    type="button"
+                    className="nabbi-btn nabbi-btn-accent"
+                    onClick={handleCreatePost}>
+                    Crear post
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {visiblePosts.map((post, i) => (
+              <PostCard
+                key={post.id}
+                post={post}
+                priority={i === 0}
+                onLike={handleLike}
+                onSave={handleSave}
+                onBlocked={(userId) =>
+                  setBlockedUsers((prev) => [...prev, userId])
+                }
+                onCommentsCount={(id, count) =>
+                  patchPost(id, {comments_count: count})
+                }
+              />
             ))}
-          </div>
-        ) : null}
 
-        {error ? (
-          <div className="rounded-[var(--tile-radius)] border border-error/40 bg-error/10 p-4 text-sm font-semibold text-error">
-            {error}
-          </div>
-        ) : null}
+            {hasMore ? (
+              <div className="flex flex-col items-center gap-3 py-4">
+                <div ref={sentinelRef} className="h-px w-full" aria-hidden />
+                <button
+                  type="button"
+                  className="nabbi-btn nabbi-btn-ghost"
+                  disabled={loadingMore}
+                  onClick={() => loadMore()}>
+                  {loadingMore ? "Cargando…" : "Cargar más"}
+                </button>
+              </div>
+            ) : null}
 
-        {!loading && !error && visiblePosts.length === 0 ? (
-          <div className="rounded-[var(--card-radius)] border border-dashed border-card-border bg-card px-6 py-10 text-center">
-            <p className="m-0 text-[16px] font-extrabold text-foreground">
-              Aún no hay publicaciones
-            </p>
-            <p className="mt-2 mb-5 text-sm leading-relaxed text-foreground-secondary">
-              Sé el primero en compartir un trabajo, tip o novedad con la
-              comunidad.
-            </p>
+            {!loading && !error && visiblePosts.length > 0 && !hasMore ? (
+              <p className="nabbi-feed-end">Estás al día</p>
+            ) : null}
+          </div>
+
+          {canCreate ? (
             <button
               type="button"
-              onClick={handleCreatePost}
-              className="nabbi-btn nabbi-btn-primary inline-flex">
-              Crear la primera
+              className={
+                fabHidden ? "nabbi-feed-fab is-hidden" : "nabbi-feed-fab"
+              }
+              aria-label="Crear post"
+              onClick={handleCreatePost}>
+              <PlusIcon className="h-6 w-6" aria-hidden />
             </button>
-          </div>
-        ) : null}
-
-        {visiblePosts.map((post) => (
-          <PostCard
-            key={post.id}
-            post={post}
-            onLike={handleLike}
-            onBlocked={(userId) =>
-              setBlockedUsers((prev) => [...prev, userId])
-            }
-          />
-        ))}
+          ) : null}
+        </div>
       </div>
     </StackLayout>
   );
