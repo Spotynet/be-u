@@ -77,7 +77,7 @@ export default function NotificationsPage() {
       const res = await notificationApi.getNotifications({
         ...(unreadOnly ? {status: "unread"} : {}),
       });
-      setItems(res.data?.results || []);
+      setItems((res.data?.results || []) as Notif[]);
       await refreshCount();
     } catch (err) {
       setMessage(errorUtils.getErrorMessage(err));

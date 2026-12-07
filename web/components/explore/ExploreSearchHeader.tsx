@@ -66,7 +66,7 @@ export function ExploreSearchHeader({
   }, [locOpen]);
 
   const nearBusy = loc.status === "locating";
-  const denied = loc.status === "denied";
+  const denied = loc.permission === "denied";
   const locValue =
     locationMode === "nearby"
       ? `Cerca de mí · ${loc.radiusKm} km`

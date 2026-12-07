@@ -182,7 +182,7 @@ export function ExploreFiltersBadge({
               <Switch
                 checked={nearbyOn}
                 disabled={
-                  loc.status === "locating" || loc.status === "denied"
+                  loc.status === "locating" || loc.permission === "denied"
                 }
                 onCheckedChange={(on) => {
                   if (on) enableNearby();

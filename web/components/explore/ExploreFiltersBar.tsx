@@ -156,7 +156,7 @@ export function ExploreFiltersBar({open, onClose, api}: Props) {
             </span>
             <Switch
               checked={nearbyOn}
-              disabled={loc.status === "locating" || loc.status === "denied"}
+              disabled={loc.status === "locating" || loc.permission === "denied"}
               onCheckedChange={(on) => {
                 if (on) enableNearby();
                 else disableNearby();

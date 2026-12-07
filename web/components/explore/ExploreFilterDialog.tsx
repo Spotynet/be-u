@@ -120,7 +120,12 @@ export function ExploreFilterDialog({open, onClose, api}: Props) {
     if (draft.nearby) {
       api.enableNearby();
       if (draft.radiusKm !== api.loc.radiusKm) {
-        api.setRadiusDebounced(draft.radiusKm);
+        const next = (
+          EXPLORE_RADIUS_POPOVER.includes(draft.radiusKm as 1)
+            ? draft.radiusKm
+            : 5
+        ) as 1 | 5 | 10 | 25;
+        api.setRadiusDebounced(next);
       }
     } else if (api.locationMode === "nearby") {
       api.disableNearby();
@@ -275,14 +280,15 @@ export function ExploreFilterDialog({open, onClose, api}: Props) {
               <Switch
                 checked={draft.nearby}
                 disabled={
-                  api.loc.status === "locating" || api.loc.status === "denied"
+                  api.loc.status === "locating" ||
+                  api.loc.permission === "denied"
                 }
                 onCheckedChange={(on) =>
                   setDraft((d) => ({...d, nearby: on}))
                 }
               />
             </div>
-            {api.loc.status === "denied" ? (
+            {api.loc.permission === "denied" ? (
               <p className="m-0 text-[12px] text-error">
                 Permite la ubicación en el navegador para usar este filtro.
               </p>

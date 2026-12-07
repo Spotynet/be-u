@@ -1,4 +1,4 @@
-import {ButtonHTMLAttributes, ReactNode} from "react";
+import {ButtonHTMLAttributes, ReactNode, forwardRef} from "react";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children: ReactNode;
@@ -8,13 +8,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   className?: string;
 }
 
-export const Button = ({
-  children,
-  variant = "primary",
-  size = "md",
-  className = "",
-  ...props
-}: ButtonProps) => {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    children,
+    variant = "primary",
+    size = "md",
+    className = "",
+    ...props
+  },
+  ref,
+) {
   const baseClasses =
     "inline-flex items-center justify-center gap-2 font-semibold rounded-full cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-secondary disabled:opacity-50 disabled:cursor-not-allowed";
 
@@ -41,9 +44,10 @@ export const Button = ({
 
   return (
     <button
+      ref={ref}
       className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}>
       {children}
     </button>
   );
-};
+});

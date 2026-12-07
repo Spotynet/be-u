@@ -194,14 +194,14 @@ export function ExploreFiltersColumn({
             </h3>
             <Switch
               checked={nearbyOn}
-              disabled={loc.status === "locating" || loc.status === "denied"}
+              disabled={loc.status === "locating" || loc.permission === "denied"}
               onCheckedChange={(on) => {
                 if (on) enableNearby();
                 else disableNearby();
               }}
             />
           </div>
-          {loc.status === "denied" ? (
+          {loc.permission === "denied" ? (
             <p className="m-0 text-[12px] text-error">
               Permite la ubicación en el navegador para usar este filtro.
             </p>
