@@ -10,9 +10,6 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.beu.nabbi",
-      "config": {
-        "googleMapsApiKey": "AIzaSyCVvh62dBTtipmenjLwlS34jPYCBZAD3A8"
-      },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
           {

@@ -589,8 +589,8 @@ export const PublicProfileContent = forwardRef<PublicProfileContentRef, PublicPr
                 )}
               </View>
             </View>
-            <View style={[styles.serviceCta, {backgroundColor: colors.accent}]}>
-              <Text style={styles.serviceCtaText}>Reservar</Text>
+            <View style={[styles.serviceCta, {backgroundColor: colors.primary}]}>
+              <Text style={[styles.serviceCtaText, {color: colors.primaryForeground}]}>Reservar</Text>
             </View>
           </TouchableOpacity>
         ))}
@@ -648,8 +648,8 @@ export const PublicProfileContent = forwardRef<PublicProfileContentRef, PublicPr
                     </Text>
                   </View>
                   <View style={[styles.metaDot, {backgroundColor: colors.mutedForeground}]} />
-                  <View style={[styles.sessionSlotsBadge, {backgroundColor: colors.accent + "22"}]}>
-                    <Text style={[styles.sessionSlotsText, {color: colors.accent}]}>
+                  <View style={[styles.sessionSlotsBadge, {backgroundColor: colors.secondary + "22"}]}>
+                    <Text style={[styles.sessionSlotsText, {color: colors.secondary}]}>
                       {remaining} cupos
                     </Text>
                   </View>

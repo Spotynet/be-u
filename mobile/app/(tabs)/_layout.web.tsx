@@ -14,10 +14,10 @@ import {useNotifications} from "@/features/notifications/hooks/useNotifications"
 const VISIBLE_TABS = ["index", "calendario", "notificaciones", "perfil"];
 
 const TAB_META: Record<string, {icon: string; iconFilled: string; label: string}> = {
-  index:          {icon: "home-outline",          iconFilled: "home",          label: "Inicio"},
-  calendario:     {icon: "calendar-outline",      iconFilled: "calendar",      label: "Calendario"},
-  notificaciones: {icon: "bell-outline",          iconFilled: "bell",          label: "Notifs"},
-  perfil:         {icon: "account-outline",       iconFilled: "account",       label: "Perfil"},
+  index: {icon: "home-outline", iconFilled: "home", label: "Inicio"},
+  calendario: {icon: "calendar-outline", iconFilled: "calendar", label: "Calendario"},
+  notificaciones: {icon: "bell-outline", iconFilled: "bell", label: "Avisos"},
+  perfil: {icon: "account-outline", iconFilled: "account", label: "Perfil"},
 };
 
 function TabItem({
@@ -38,21 +38,31 @@ function TabItem({
   inactiveColor: string;
 }) {
   const meta = TAB_META[route.name];
-  const chipAnim  = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
-  const iconAnim  = useRef(new Animated.Value(isFocused ? 1.1 : 1)).current;
+  const chipAnim = useRef(new Animated.Value(isFocused ? 1 : 0)).current;
+  const iconAnim = useRef(new Animated.Value(isFocused ? 1.1 : 1)).current;
 
   useEffect(() => {
     Animated.parallel([
-      Animated.spring(chipAnim, {toValue: isFocused ? 1 : 0, useNativeDriver: true, friction: 10, tension: 140}),
-      Animated.spring(iconAnim, {toValue: isFocused ? 1.1 : 1,  useNativeDriver: true, friction: 8,  tension: 130}),
+      Animated.spring(chipAnim, {
+        toValue: isFocused ? 1 : 0,
+        useNativeDriver: true,
+        friction: 10,
+        tension: 140,
+      }),
+      Animated.spring(iconAnim, {
+        toValue: isFocused ? 1.1 : 1,
+        useNativeDriver: true,
+        friction: 8,
+        tension: 130,
+      }),
     ]).start();
   }, [isFocused]);
 
   if (!meta) return null;
 
-  const chipScale   = chipAnim.interpolate({inputRange: [0, 1], outputRange: [0.6, 1]});
+  const chipScale = chipAnim.interpolate({inputRange: [0, 1], outputRange: [0.6, 1]});
   const chipOpacity = chipAnim.interpolate({inputRange: [0, 1], outputRange: [0, 1]});
-  const showBadge   = route.name === "notificaciones" && unreadCount > 0;
+  const showBadge = route.name === "notificaciones" && unreadCount > 0;
 
   return (
     <TouchableOpacity
@@ -60,7 +70,6 @@ function TabItem({
       onPress={onPress}
       onLongPress={onLongPress}
       activeOpacity={0.85}>
-
       <Animated.View
         style={[
           styles.chip,
@@ -81,9 +90,7 @@ function TabItem({
         />
       </Animated.View>
 
-      {showBadge && (
-        <View style={[styles.notifDot, {backgroundColor: accentColor}]} />
-      )}
+      {showBadge && <View style={[styles.notifDot, {backgroundColor: accentColor}]} />}
     </TouchableOpacity>
   );
 }
@@ -93,19 +100,29 @@ function FloatingTabBar({state, emitter, navigateToTab}: BottomTabBarProps) {
   const {unreadCount} = useNotifications();
 
   const visibleRoutes = state.routes.filter((r) => VISIBLE_TABS.includes(r.name));
-  const accentColor   = colors.accent;
-  const inactiveColor = "rgba(255,255,255,0.42)";
+  const accentColor = colors.tabBarActive;
+  const inactiveColor = colors.tabBarInactive;
 
   return (
     <View style={styles.outerWrap}>
-      <View style={[styles.pill, {backgroundColor: colors.navBarBg, borderColor: "rgba(255,255,255,0.07)"}]}>
+      <View
+        style={[
+          styles.pill,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}>
         {visibleRoutes.map((route) => {
           const globalIdx = state.routes.findIndex((r) => r.key === route.key);
           const isFocused = state.index === globalIdx;
 
-          // SDK 58 tab bar API: emitter + navigateToTab(route.key) — no navigation prop.
           const onPress = () => {
-            const event = emitter.emit({type: "tabPress", target: route.key, canPreventDefault: true});
+            const event = emitter.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
             if (!isFocused && !event.defaultPrevented) {
               navigateToTab(route.key);
             }
@@ -131,12 +148,8 @@ function FloatingTabBar({state, emitter, navigateToTab}: BottomTabBarProps) {
 
 export default function TabLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <FloatingTabBar {...props} />}
-      screenOptions={{headerShown: false}}>
+    <Tabs tabBar={(props) => <FloatingTabBar {...props} />} screenOptions={{headerShown: false}}>
       <Tabs.Screen name="index" />
-      <Tabs.Screen name="explore"        options={{href: null}} />
-      <Tabs.Screen name="be-u"           options={{href: null}} />
       <Tabs.Screen name="notificaciones" />
       <Tabs.Screen name="calendario" />
       <Tabs.Screen name="perfil" />
@@ -159,9 +172,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     ...Platform.select({
       web: {
-        // @ts-ignore
-        boxShadow: "0 8px 32px rgba(0,0,0,0.32)",
-      },
+        boxShadow: "0 8px 28px rgba(18,33,26,0.10)",
+      } as any,
     }),
   },
   tabItem: {

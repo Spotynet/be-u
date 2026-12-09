@@ -1,7 +1,15 @@
 import {useState, useEffect, useCallback} from "react";
 import {Alert} from "react-native";
 import {Notification, NotificationFilters, NotificationType} from "../types";
-import {notificationApi} from "@/lib/api";
+import {errorUtils, notificationApi} from "@/lib/api";
+import {useAuth} from "@/features/auth/hooks/useAuth";
+
+const EMPTY_STATS = {
+  total_count: 0,
+  unread_count: 0,
+  by_type: {} as Record<string, number>,
+  by_status: {read: 0, unread: 0} as Record<string, number>,
+};
 
 // Map backend notification types to Spanish frontend types (now both use Spanish)
 const mapNotificationType = (backendType: string): NotificationType => {
@@ -16,7 +24,14 @@ const mapNotificationType = (backendType: string): NotificationType => {
 const normalizeStatus = (s: string | undefined): "read" | "unread" =>
   s === "read" || (typeof s === "string" && s.toLowerCase() === "read") ? "read" : "unread";
 
+const isBenignFetchError = (err: any) =>
+  errorUtils.isAuthError(err) ||
+  err?.status === 404 ||
+  err?.message?.includes("404") ||
+  err?.message?.includes("not found");
+
 export const useNotifications = (filters?: NotificationFilters) => {
+  const {isAuthenticated, isLoading: isAuthLoading} = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +43,13 @@ export const useNotifications = (filters?: NotificationFilters) => {
   } | null>(null);
 
   const fetchNotifications = useCallback(async () => {
+    if (!isAuthenticated) {
+      setNotifications([]);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -61,53 +83,37 @@ export const useNotifications = (filters?: NotificationFilters) => {
 
       setNotifications(transformedNotifications);
     } catch (err: any) {
-      console.error("Error fetching notifications:", err);
-
-      // Handle 404 or API not available as empty state instead of error
-      if (
-        err.status === 404 ||
-        err.message?.includes("404") ||
-        err.message?.includes("not found")
-      ) {
+      // Logged-out / missing API: quiet empty state (tab badge mounts this hook always)
+      if (isBenignFetchError(err)) {
         setNotifications([]);
         setError(null);
-        // Set empty stats when API is not available
-        setStats({
-          total_count: 0,
-          unread_count: 0,
-          by_type: {},
-          by_status: {read: 0, unread: 0},
-        });
+        setStats(EMPTY_STATS);
       } else {
+        console.error("Error fetching notifications:", err);
         setError(err?.message || "Error al cargar las notificaciones");
       }
     } finally {
       setIsLoading(false);
     }
-  }, [filters]);
+  }, [filters, isAuthenticated]);
 
   const fetchStats = useCallback(async () => {
+    if (!isAuthenticated) {
+      setStats(EMPTY_STATS);
+      return;
+    }
+
     try {
       const response = await notificationApi.getStats();
       setStats(response.data ?? null);
     } catch (err: any) {
-      console.error("Error fetching notification stats:", err);
-
-      // Handle 404 or API not available as empty stats
-      if (
-        err.status === 404 ||
-        err.message?.includes("404") ||
-        err.message?.includes("not found")
-      ) {
-        setStats({
-          total_count: 0,
-          unread_count: 0,
-          by_type: {},
-          by_status: {read: 0, unread: 0},
-        });
+      if (isBenignFetchError(err)) {
+        setStats(EMPTY_STATS);
+      } else {
+        console.error("Error fetching notification stats:", err);
       }
     }
-  }, []);
+  }, [isAuthenticated]);
 
   const markAsRead = useCallback(
     async (notificationId: number) => {
@@ -276,9 +282,16 @@ export const useNotifications = (filters?: NotificationFilters) => {
   );
 
   useEffect(() => {
+    if (isAuthLoading) return;
+    if (!isAuthenticated) {
+      setNotifications([]);
+      setStats(EMPTY_STATS);
+      setError(null);
+      return;
+    }
     fetchNotifications();
     fetchStats();
-  }, [fetchNotifications, fetchStats]);
+  }, [isAuthLoading, isAuthenticated, fetchNotifications, fetchStats]);
 
   // Calculate unread count from local state as fallback
   const unreadCount = notifications.filter((n) => n.status === "unread").length;

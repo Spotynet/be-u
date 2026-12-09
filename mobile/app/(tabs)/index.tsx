@@ -12,14 +12,11 @@ import {
   TextInput,
   Alert,
   Modal,
-  KeyboardAvoidingView,
-  Platform,
-  FlatList,
 } from "react-native";
 import {useThemeVariant} from "@/contexts/ThemeVariantContext";
 import {useCategory} from "@/contexts/CategoryContext";
 import {Ionicons, MaterialCommunityIcons} from "@expo/vector-icons";
-import {useState, useRef, useEffect} from "react";
+import {useState, useRef, useEffect, useCallback} from "react";
 import {useRouter} from "expo-router";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {postApi, tokenUtils} from "@/lib/api";
@@ -42,26 +39,17 @@ import {APP_HEADER_BUTTON_HIT} from "@/components/ui/AppHeader";
 import {useAppTheme} from "@/constants/theme";
 import {HeaderCategoryDropdown} from "@/components/HeaderCategoryDropdown";
 import {ContentActionsButton} from "@/components/moderation/ContentActionsButton";
+import {CommentsSheet} from "@/components/feed/CommentsSheet";
+import {CommentPreview} from "@/components/feed/CommentPreview";
+import {
+  FeedComment,
+  formatCommentTime,
+  getPostCommentCount,
+} from "@/components/feed/commentTypes";
 
 const {width: SCREEN_WIDTH} = Dimensions.get("window");
 // Mosaic grid: postsSection padding 20*2 + postCard padding 16*2 + grid padding 10*2 + gap 8
 const GRID_ITEM_SIZE = (SCREEN_WIDTH - 20 * 2 - 16 * 2 - 10 * 2 - 8) / 2;
-
-function formatCommentTime(createdAt: string | undefined): string {
-  if (!createdAt) return "";
-  const date = new Date(createdAt);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMins / 60);
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffMins < 1) return "Ahora";
-  if (diffMins < 60) return `${diffMins}m`;
-  if (diffHours < 24) return `${diffHours}h`;
-  if (diffDays === 1) return "1d";
-  if (diffDays < 7) return `${diffDays}d`;
-  return date.toLocaleDateString("es-MX", { day: "numeric", month: "short" });
-}
 
 // Carousel Component with indicators
 const CarouselView = ({images, colors, screenWidth}: {images: string[]; colors: any; screenWidth: number}) => {
@@ -144,10 +132,7 @@ export default function Home() {
   const [likedPosts, setLikedPosts] = useState<Set<number>>(new Set());
   const [liking, setLiking] = useState<Set<number>>(new Set());
   const [openCommentFor, setOpenCommentFor] = useState<number | null>(null);
-  const [commentDrafts, setCommentDrafts] = useState<Record<number, string>>({});
-  const [commenting, setCommenting] = useState<Set<number>>(new Set());
-  const [commentsByPost, setCommentsByPost] = useState<Record<number, any[]>>({});
-  const [loadingComments, setLoadingComments] = useState<Set<number>>(new Set());
+  const [commentsByPost, setCommentsByPost] = useState<Record<number, FeedComment[]>>({});
   const [editPostId, setEditPostId] = useState<number | null>(null);
   const [editPostContent, setEditPostContent] = useState("");
   const [savingPost, setSavingPost] = useState(false);
@@ -164,14 +149,23 @@ export default function Home() {
   });
 
 
-  const getCommentCount = (post: any) =>
-    Number.isFinite(post?.comments_count)
-      ? post.comments_count
-      : Number.isFinite(post?.commentsCount)
-        ? post.commentsCount
-        : Number.isFinite(post?.stats?.comments)
-          ? post.stats.comments
-          : 0;
+  const openComments = useCallback((postId: number) => {
+    setOpenCommentFor(postId);
+  }, []);
+
+  const handleCommentsChange = useCallback(
+    (postId: number, comments: FeedComment[], count: number) => {
+      setCommentsByPost((prev) => ({...prev, [postId]: comments}));
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? {...p, comments_count: count, commentsCount: count}
+            : p,
+        ),
+      );
+    },
+    [],
+  );
 
   const likeDbPost = async (postId: number) => {
     const token = await tokenUtils.getToken();
@@ -236,46 +230,6 @@ export default function Home() {
       Alert.alert("Error", "No se pudo editar el post");
     } finally {
       setSavingPost(false);
-    }
-  };
-
-  const submitComment = async (postId: number) => {
-    const token = await tokenUtils.getToken();
-    if (!token) {
-      Alert.alert("Inicia sesión", "Necesitas iniciar sesión para comentar.");
-      router.push("/login");
-      return;
-    }
-    const text = (commentDrafts[postId] || "").trim();
-    if (!text) return;
-    if (commenting.has(postId)) return;
-    setCommenting(new Set(commenting).add(postId));
-    try {
-      await postApi.createComment(postId, text);
-      setCommentDrafts((d) => ({...d, [postId]: ""}));
-      await loadComments(postId); // refresh comments for this post
-      fetchPosts();
-    } catch {
-      Alert.alert("Error", "No se pudo publicar tu comentario");
-    } finally {
-      const s = new Set(commenting);
-      s.delete(postId);
-      setCommenting(s);
-    }
-  };
-
-  const loadComments = async (postId: number) => {
-    if (loadingComments.has(postId)) return;
-    setLoadingComments(new Set(loadingComments).add(postId));
-    try {
-      const res = await postApi.getComments(postId, {page: 1});
-      setCommentsByPost((m) => ({...m, [postId]: res.data.results || res.data || []}));
-    } catch (e) {
-      // silent fail
-    } finally {
-      const s = new Set(loadingComments);
-      s.delete(postId);
-      setLoadingComments(s);
     }
   };
 
@@ -421,7 +375,7 @@ export default function Home() {
       ? [...allMedia]
           .sort((a: any, b: any) => (a.order || 0) - (b.order || 0))
           .map((m: any) => postMediaUrl(m))
-          .filter(Boolean)
+          .filter((url): url is string => Boolean(url))
       : [];
     
     const borderColor = getAvatarColorFromSubcategory(
@@ -639,16 +593,10 @@ export default function Home() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.postAction}
-            onPress={() => {
-              const open = openCommentFor === post.id ? null : post.id;
-              setOpenCommentFor(open);
-              if (open) {
-                loadComments(post.id);
-              }
-            }}>
+            onPress={() => openComments(post.id)}>
             <Ionicons name="chatbubble-outline" color={colors.mutedForeground} size={22} />
             <Text style={[styles.postActionText, {color: colors.foreground}]}>
-              {getCommentCount(post)}
+              {getPostCommentCount(post)}
             </Text>
           </TouchableOpacity>
           {/* Reservar Button - show when post has booking link or when not own post */}
@@ -692,10 +640,15 @@ export default function Home() {
                   router.push(`/profile/${authorProfileId}` as any);
                 }
               }}>
-              <Text style={styles.reserveButtonText}>Reservar</Text>
+              <Text style={[styles.reserveButtonText, {color: colors.primaryForeground}]}>Reservar</Text>
             </TouchableOpacity>
           )}
         </View>
+        <CommentPreview
+          comments={commentsByPost[post.id]}
+          totalCount={getPostCommentCount(post)}
+          onPress={() => openComments(post.id)}
+        />
       </View>
     );
   };
@@ -915,139 +868,45 @@ export default function Home() {
         </Pressable>
       </Modal>
 
-      {/* Modal de comentarios (sheet desde abajo) */}
-      <Modal
+      {/* Comments bottom sheet (keyboard handled inside the sheet) */}
+      <CommentsSheet
         visible={openCommentFor != null}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setOpenCommentFor(null)}>
-        <Pressable style={styles.commentsModalOverlay} onPress={() => setOpenCommentFor(null)}>
-          <Pressable style={[styles.commentsSheet, {backgroundColor: colors.card}]} onPress={(e) => e.stopPropagation()}>
-            <View style={[styles.commentsHandleBar, {backgroundColor: colors.border}]} />
-            <View style={styles.commentsHeader}>
-              <Text style={[styles.commentsTitle, {color: colors.foreground}]}>Comentarios</Text>
-              <Text style={[styles.commentsCount, {color: colors.mutedForeground}]}>
-                {openCommentFor != null
-                  ? (() => {
-                      const p = posts.find((x: any) => x.id === openCommentFor);
-                      return getCommentCount(p || {}) || (commentsByPost[openCommentFor]?.length ?? 0);
-                    })()
-                  : 0}
-              </Text>
-              <TouchableOpacity
-                hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}
-                onPress={() => setOpenCommentFor(null)}
-                style={styles.commentsCloseBtn}>
-                <Ionicons name="close" size={24} color={colors.foreground} />
-              </TouchableOpacity>
-            </View>
-            <KeyboardAvoidingView
-              style={styles.commentsBody}
-              behavior={Platform.OS === "ios" ? "padding" : undefined}
-              keyboardVerticalOffset={0}>
-              <FlatList
-                data={openCommentFor != null ? commentsByPost[openCommentFor] ?? [] : []}
-                keyExtractor={(item) => String(item.id)}
-                style={styles.commentsList}
-                contentContainerStyle={styles.commentsListContent}
-                ListEmptyComponent={
-                  loadingComments.has(openCommentFor!) ? (
-                    <View style={styles.commentsLoading}>
-                      <ActivityIndicator size="small" color={colors.primary} />
-                    </View>
-                  ) : (
-                    <Text style={[styles.commentsEmpty, {color: colors.mutedForeground}]}>
-                      Sin comentarios aún. ¡Sé el primero!
-                    </Text>
-                  )
-                }
-                renderItem={({item: c}: {item: any}) => (
-                  <View style={styles.commentRow}>
-                    <View style={styles.commentAvatarWrap}>
-                      {c.author?.profile_image || c.author?.user_image ? (
-                        <Image
-                          source={{uri: c.author?.profile_image || c.author?.user_image}}
-                          style={styles.commentAvatar}
-                        />
-                      ) : (
-                        <View style={[styles.commentAvatar, styles.commentAvatarPlaceholder, {backgroundColor: colors.muted}]}>
-                          <Text style={[styles.commentAvatarLetter, {color: colors.foreground}]}>
-                            {(c.author?.username || c.author?.first_name || "U").charAt(0).toUpperCase()}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                    <View style={styles.commentContent}>
-                      <Text style={[styles.commentUsername, {color: colors.foreground}]}>
-                        {c.author?.username || c.author?.first_name || "Usuario"}
-                      </Text>
-                      <Text style={[styles.commentText, {color: colors.foreground}]}>
-                        {c.content || c.text || ""}
-                      </Text>
-                      <View style={styles.commentMeta}>
-                        <Text style={[styles.commentTime, {color: colors.mutedForeground}]}>
-                          {formatCommentTime(c.created_at)}
-                        </Text>
-                      </View>
-                    </View>
-                    <ContentActionsButton
-                      targetType="comment"
-                      targetId={c.id}
-                      authorUserId={c.author?.id}
-                      color={colors.mutedForeground}
-                      size={18}
-                      onBlocked={(userId) => {
-                        setCommentsByPost((prev) => {
-                          const next: Record<number, any[]> = {};
-                          Object.entries(prev).forEach(([postId, list]) => {
-                            next[Number(postId)] = list.filter((item) => item.author?.id !== userId);
-                          });
-                          return next;
-                        });
-                        setPosts((prev) => prev.filter((item) => item.author?.id !== userId));
-                      }}
-                    />
-                  </View>
-                )}
-              />
-              <View style={[styles.commentsInputRow, {borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12)}]}>
-                <View style={[styles.commentsInputAvatarRing, {borderColor: colors.primary}]}>
-                  <View style={[styles.commentsInputAvatar, {backgroundColor: colors.muted}]}>
-                    {user?.image || (user as any)?.profile_image ? (
-                      <Image
-                        source={{uri: (user?.image || (user as any)?.profile_image) as string}}
-                        style={styles.commentsInputAvatarImg}
-                      />
-                    ) : (
-                      <Text style={[styles.commentsInputAvatarLetter, {color: colors.foreground}]}>
-                        {(user?.firstName || (user as any)?.first_name || "U").charAt(0).toUpperCase()}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-                <TextInput
-                  placeholder="Añade un comentario..."
-                  placeholderTextColor={colors.mutedForeground}
-                  style={[styles.commentsInput, {color: colors.foreground, backgroundColor: colors.input}]}
-                  value={openCommentFor != null ? commentDrafts[openCommentFor] ?? "" : ""}
-                  onChangeText={(t) =>
-                    openCommentFor != null &&
-                    setCommentDrafts((d) => ({...d, [openCommentFor]: t}))
-                  }
-                  multiline
-                  maxLength={2000}
-                />
-                <TouchableOpacity
-                  onPress={() => openCommentFor != null && submitComment(openCommentFor)}
-                  disabled={openCommentFor == null || commenting.has(openCommentFor)}
-                  style={styles.commentsPublishBtn}>
-                  <Text style={[styles.commentsPublishText, {color: colors.primary}]}>Publicar</Text>
-                </TouchableOpacity>
-              </View>
-            </KeyboardAvoidingView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+        postId={openCommentFor}
+        initialCount={
+          openCommentFor != null
+            ? getPostCommentCount(posts.find((p) => p.id === openCommentFor) || {})
+            : 0
+        }
+        authorName={
+          openCommentFor != null
+            ? postAuthorName(posts.find((p) => p.id === openCommentFor) || {})
+            : undefined
+        }
+        currentUser={
+          user
+            ? {
+                name: (user as any).username || user.firstName || "Tú",
+                avatar: (user as any).image || (user as any).profile_image || null,
+              }
+            : null
+        }
+        onClose={() => setOpenCommentFor(null)}
+        onCommentsChange={handleCommentsChange}
+        onRequireAuth={() => {
+          Alert.alert("Inicia sesión", "Necesitas iniciar sesión para comentar.");
+          router.push("/login");
+        }}
+        onBlockedUser={(userId) => {
+          setCommentsByPost((prev) => {
+            const next: Record<number, FeedComment[]> = {};
+            Object.entries(prev).forEach(([postId, list]) => {
+              next[Number(postId)] = list.filter((item) => item.author?.id !== userId);
+            });
+            return next;
+          });
+          setPosts((prev) => prev.filter((item) => postAuthorUserId(item) !== userId));
+        }}
+      />
 
       {/* Modal Crear Publicación (sheet desde abajo) */}
       <Modal
@@ -1222,7 +1081,7 @@ function makeStyles(colors: any, theme: any) {
     flex: 1,
   },
   feedContent: {
-    paddingBottom: 100,
+    paddingBottom: 24,
   },
 
   // Stories - Timeline horizontal novedoso
@@ -1683,7 +1542,7 @@ function makeStyles(colors: any, theme: any) {
     fontWeight: "600",
   },
 
-  // Comments modal (sheet)
+  // Shared bottom-sheet chrome (create post)
   commentsModalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.4)",
@@ -1703,24 +1562,6 @@ function makeStyles(colors: any, theme: any) {
     backgroundColor: "#E2E8F0",
     marginTop: 10,
     marginBottom: 8,
-  },
-  commentsHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    gap: 8,
-  },
-  commentsTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-  },
-  commentsCount: {
-    fontSize: 14,
-  },
-  commentsCloseBtn: {
-    marginLeft: "auto",
-    padding: 4,
   },
   createPostSheet: {
     minHeight: 320,
@@ -1781,123 +1622,6 @@ function makeStyles(colors: any, theme: any) {
   },
   createPostOptionSubtitle: {
     fontSize: 14,
-  },
-  commentsBody: {
-    flex: 1,
-    minHeight: 300,
-  },
-  commentsList: {
-    flex: 1,
-    maxHeight: 360,
-  },
-  commentsListContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-  },
-  commentsLoading: {
-    paddingVertical: 32,
-    alignItems: "center",
-  },
-  commentsEmpty: {
-    fontSize: 14,
-    textAlign: "center",
-    paddingVertical: 32,
-  },
-  commentRow: {
-    flexDirection: "row",
-    marginBottom: 16,
-    gap: 12,
-  },
-  commentAvatarWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    overflow: "hidden",
-  },
-  commentAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  },
-  commentAvatarPlaceholder: {
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  commentAvatarLetter: {
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  commentContent: {
-    flex: 1,
-  },
-  commentUsername: {
-    fontSize: 14,
-    fontWeight: "700",
-    marginBottom: 2,
-  },
-  commentText: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 4,
-  },
-  commentMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  commentTime: {
-    fontSize: 12,
-  },
-  commentsInputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 10,
-    borderTopWidth: 1,
-  },
-  commentsInputAvatarRing: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    padding: 2,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  commentsInputAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: "center",
-    alignItems: "center",
-    overflow: "hidden",
-  },
-  commentsInputAvatarImg: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    resizeMode: "cover",
-  },
-  commentsInputAvatarLetter: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  commentsInput: {
-    flex: 1,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    maxHeight: 100,
-  },
-  commentsPublishBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-  },
-  commentsPublishText: {
-    fontSize: 15,
-    fontWeight: "700",
   },
   });
 }

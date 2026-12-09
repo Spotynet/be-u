@@ -714,8 +714,8 @@ export default function ProfileDetailScreen() {
                 )}
               </View>
             </View>
-            <View style={[styles.serviceCta, {backgroundColor: colors.accent}]}>
-              <Text style={styles.serviceCtaText}>Reservar</Text>
+            <View style={[styles.serviceCta, {backgroundColor: colors.primary}]}>
+              <Text style={[styles.serviceCtaText, {color: colors.primaryForeground}]}>Reservar</Text>
             </View>
           </TouchableOpacity>
         ))}
@@ -981,7 +981,7 @@ export default function ProfileDetailScreen() {
           },
         ]}>
         <TouchableOpacity
-          onPress={() => goBack("/(tabs)/explore")}
+          onPress={() => goBack("/explore")}
           style={styles.backButton}
           hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
           <View style={[styles.headerIconChip, {backgroundColor: colors.chipBg}]}>
@@ -1013,7 +1013,7 @@ export default function ProfileDetailScreen() {
             targetId={Number(profile.id)}
             authorUserId={Number(profile.user || (profile as any).user_id)}
             color={colors.foreground}
-            onBlocked={() => goBack("/(tabs)/explore")}
+            onBlocked={() => goBack("/explore")}
           />
           <TouchableOpacity
             style={styles.headerActionButton}

@@ -315,7 +315,7 @@ export const CoachMarksOverlay = () => {
                 style={[
                   styles.button,
                   styles.nextButton,
-                  {backgroundColor: isLastStep ? colors.accent : colors.primary},
+                  {backgroundColor: colors.primary},
                 ]}
                 onPress={canGoNext ? nextStep : completeTour}
                 activeOpacity={0.8}>

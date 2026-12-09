@@ -59,7 +59,7 @@ export default function PlaceDetailScreen() {
           ]}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => goBack("/(tabs)/explore")}>
+            onPress={() => goBack("/explore")}>
             <Ionicons name="arrow-back" color={colors.foreground} size={24} />
           </TouchableOpacity>
         </View>
@@ -420,7 +420,7 @@ export default function PlaceDetailScreen() {
           ]}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => goBack("/(tabs)/explore")}>
+            onPress={() => goBack("/explore")}>
             <Ionicons name="arrow-back" color={colors.foreground} size={24} />
           </TouchableOpacity>
         </View>
@@ -447,7 +447,7 @@ export default function PlaceDetailScreen() {
           ]}>
           <TouchableOpacity
             style={styles.backButton}
-            onPress={() => goBack("/(tabs)/explore")}>
+            onPress={() => goBack("/explore")}>
             <Ionicons name="arrow-back" color={colors.foreground} size={24} />
           </TouchableOpacity>
         </View>
@@ -819,7 +819,7 @@ export default function PlaceDetailScreen() {
                           });
                         }}
                         activeOpacity={0.8}>
-                        <Text style={styles.reserveButtonText}>Reservar</Text>
+                        <Text style={[styles.reserveButtonText, {color: colors.primaryForeground}]}>Reservar</Text>
                       </TouchableOpacity>
                     </View>
                   </TouchableOpacity>

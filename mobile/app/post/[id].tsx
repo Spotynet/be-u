@@ -23,6 +23,8 @@ import { postApi } from "@/lib/api";
 import { useAuth } from "@/features/auth";
 import { getAvatarColorFromSubcategory } from "@/constants/categories";
 import { ContentActionsButton } from "@/components/moderation/ContentActionsButton";
+import { CommentRow } from "@/components/feed/CommentRow";
+import { FeedComment } from "@/components/feed/commentTypes";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
@@ -37,7 +39,7 @@ export default function PostDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLiked, setIsLiked] = useState(likedParam === "true");
   const [likesCount, setLikesCount] = useState(0);
-  const [comments, setComments] = useState<any[]>([]);
+  const [comments, setComments] = useState<FeedComment[]>([]);
   const [newComment, setNewComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
@@ -129,28 +131,41 @@ export default function PostDetailScreen() {
       return;
     }
 
-    if (!newComment.trim()) {
-      return;
-    }
+    const content = newComment.trim();
+    if (!content || isSubmitting) return;
+
+    const tempId = `tmp-${Date.now()}`;
+    const optimistic: FeedComment = {
+      id: tempId,
+      content,
+      text: content,
+      created_at: new Date().toISOString(),
+      author_name: (user as any).username || user.firstName || "Tú",
+      author_username: (user as any).username,
+      author_photo: (user as any).image || (user as any).user_image,
+      author: {
+        username: (user as any).username || user.firstName || "Tú",
+        profile_image: (user as any).image || (user as any).user_image,
+      },
+      _optimistic: true,
+    };
+
+    setNewComment("");
+    setComments((prev) => [...prev, optimistic]);
+    setIsSubmitting(true);
 
     try {
-      setIsSubmitting(true);
-      const response = await postApi.createComment(Number(id), newComment.trim());
-      
-      // Add the new comment to the list (show username, not email)
-      const newCommentData = {
-        id: response.data.id || Date.now(),
-        author_name: user.username || user.first_name || "Usuario",
-        author_username: user.username,
-        text: newComment.trim(),
-        content: newComment.trim(),
-        created_at: new Date().toISOString(),
+      const response = await postApi.createComment(Number(id), content);
+      const saved: FeedComment = {
+        ...optimistic,
         ...response.data,
+        _optimistic: false,
+        id: response.data?.id || Date.now(),
       };
-      setComments(prev => [...prev, newCommentData]);
-      setNewComment("");
+      setComments((prev) => prev.map((c) => (c.id === tempId ? saved : c)));
     } catch (error) {
       console.error("Error adding comment:", error);
+      setComments((prev) => prev.filter((c) => c.id !== tempId));
       Alert.alert("Error", "No se pudo agregar el comentario");
     } finally {
       setIsSubmitting(false);
@@ -363,7 +378,7 @@ export default function PostDetailScreen() {
                   router.push(`/profile/${post.author_public_profile_id || post.author_profile_id}` as any);
                 }
               }}>
-              <Text style={styles.reserveButtonText}>Reservar</Text>
+              <Text style={[styles.reserveButtonText, {color: colors.primaryForeground}]}>Reservar</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -394,65 +409,16 @@ export default function PostDetailScreen() {
           </Text>
 
           {comments.length > 0 ? (
-            comments.map((comment, index) => {
-              const authorObj = comment.author;
-              const displayName =
-                authorObj?.username ||
-                comment.author_username ||
-                authorObj?.first_name ||
-                comment.author_name ||
-                "Usuario";
-              const avatarUrl =
-                comment.author_image ||
-                (authorObj && "image" in authorObj ? (authorObj as any).image : null) ||
-                (authorObj && "user_image" in authorObj ? (authorObj as any).user_image : null);
-              const initial = (displayName || "U").charAt(0).toUpperCase();
-
-              return (
-                <View key={comment.id || index} style={styles.commentItem}>
-                  <View
-                    style={[
-                      styles.commentAvatar,
-                      { backgroundColor: avatarUrl ? "transparent" : colors.primary + "20" },
-                    ]}>
-                    {avatarUrl ? (
-                      <Image
-                        source={{ uri: typeof avatarUrl === "string" ? avatarUrl : (avatarUrl as any)?.url || "" }}
-                        style={styles.commentAvatarImage}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <Text style={[styles.commentAvatarText, { color: colors.primary }]}>
-                        {initial}
-                      </Text>
-                    )}
-                  </View>
-                  <View style={styles.commentContent}>
-                    <Text style={[styles.commentAuthor, { color: colors.foreground }]}>
-                      {displayName}
-                    </Text>
-                    <Text style={[styles.commentText, { color: colors.foreground }]}>
-                      {comment.text || comment.content}
-                    </Text>
-                    {comment.created_at && (
-                      <Text style={[styles.commentDate, { color: colors.mutedForeground }]}>
-                        {new Date(comment.created_at).toLocaleDateString("es-ES")}
-                      </Text>
-                    )}
-                  </View>
-                  <ContentActionsButton
-                    targetType="comment"
-                    targetId={comment.id}
-                    authorUserId={authorObj?.id}
-                    color={colors.mutedForeground}
-                    size={18}
-                    onBlocked={(userId) =>
-                      setComments((prev) => prev.filter((item) => item.author?.id !== userId))
-                    }
-                  />
-                </View>
-              );
-            })
+            comments.map((comment) => (
+              <CommentRow
+                key={String(comment.id)}
+                comment={comment}
+                animateIn={!!comment._optimistic}
+                onBlockedUser={(userId) =>
+                  setComments((prev) => prev.filter((item) => item.author?.id !== userId))
+                }
+              />
+            ))
           ) : (
             <Text style={[styles.noComments, { color: colors.mutedForeground }]}>
               No hay comentarios aún. ¡Sé el primero en comentar!
@@ -578,41 +544,46 @@ export default function PostDetailScreen() {
               />
             ) : (
               <Text style={[styles.commentAvatarText, { color: colors.primary }]}>
-                {(user.username || user.first_name || "U").charAt(0).toUpperCase()}
+                {((user as any).username || user.firstName || "U").charAt(0).toUpperCase()}
               </Text>
             )}
           </View>
-          <TextInput
-            style={[
-              styles.commentInput,
-              {
-                backgroundColor: colors.card,
-                color: colors.foreground,
-                borderColor: colors.border,
-              },
-            ]}
-            placeholder="Agrega un comentario..."
-            placeholderTextColor={colors.mutedForeground}
-            value={newComment}
-            onChangeText={setNewComment}
-            multiline
-            maxLength={500}
-          />
-          <TouchableOpacity
-            style={[
-              styles.sendButton,
-              {
-                opacity: newComment.trim() && !isSubmitting ? 1 : 0.5,
-              },
-            ]}
-            onPress={handleComment}
-            disabled={!newComment.trim() || isSubmitting}>
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Ionicons name="send" size={24} color={colors.primary} />
-            )}
-          </TouchableOpacity>
+          <View style={[styles.commentInputShell, {backgroundColor: colors.muted}]}>
+            <TextInput
+              style={[styles.commentInput, {color: colors.foreground}]}
+              placeholder="Agrega un comentario..."
+              placeholderTextColor={colors.mutedForeground}
+              value={newComment}
+              onChangeText={setNewComment}
+              multiline
+              maxLength={2000}
+            />
+            <TouchableOpacity
+              style={[
+                styles.sendButton,
+                {
+                  backgroundColor:
+                    newComment.trim() && !isSubmitting ? colors.primary : "transparent",
+                  opacity: newComment.trim() && !isSubmitting ? 1 : 0.35,
+                },
+              ]}
+              onPress={handleComment}
+              disabled={!newComment.trim() || isSubmitting}>
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={colors.primaryForeground} />
+              ) : (
+                <Ionicons
+                  name="arrow-up"
+                  size={18}
+                  color={
+                    newComment.trim()
+                      ? colors.primaryForeground
+                      : colors.mutedForeground
+                  }
+                />
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       )}
     </KeyboardAvoidingView>
@@ -793,17 +764,13 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   commentsSection: {
-    padding: 16,
+    paddingVertical: 16,
   },
   commentsTitle: {
     fontSize: 16,
     fontWeight: "700",
-    marginBottom: 16,
-  },
-  commentItem: {
-    flexDirection: "row",
-    gap: 12,
-    marginBottom: 16,
+    marginBottom: 8,
+    paddingHorizontal: 16,
   },
   commentAvatar: {
     width: 32,
@@ -850,17 +817,31 @@ const styles = StyleSheet.create({
     gap: 12,
     borderTopWidth: 1,
   },
+  commentInputShell: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    borderRadius: 22,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 4,
+    minHeight: 42,
+    gap: 6,
+  },
   commentInput: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    maxHeight: 100,
     fontSize: 15,
+    lineHeight: 20,
+    maxHeight: 100,
+    paddingVertical: 8,
   },
   sendButton: {
-    padding: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
   },
   errorText: {
     fontSize: 16,

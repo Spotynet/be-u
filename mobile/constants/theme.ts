@@ -1,156 +1,162 @@
 /**
- * Centralized theme system for Nabbi mobile app
- * Supports light/dark modes with semantic color tokens.
+ * Centralized theme system for Nabbi mobile app.
+ * Aligned with root DESIGN_SYSTEM.md / web globals.css (2026-11-24 dark).
+ * Surfaces are cream / near-black; sage & forest are accents only.
  */
 
-import { useColorScheme } from 'react-native';
+import {useColorScheme} from "react-native";
 
 export const LightTheme = {
-  // Brand
-  primary: '#1F3328',         // brandDark
-  secondary: '#558367',       // brandMuted
-  accent: '#F6C531',          // ctaYellow
-  
-  // Backgrounds
-  bg: '#FAF8F3',              // Primary background
-  background: '#FAF8F3',      // Alias for compatibility
-  contentBackground: '#FAF8F3', // Alias for compatibility
-  surface: '#FFFFFF',         // Card/surface background
-  card: '#FFFFFF',            // Alias for compatibility
-  surfaceElevated: '#F0EDE6',
+  // Brand roles — strong sage CTA + white label (never green text on CTAs)
+  primary: "#3F7A58", // strong brand green — default CTA fill
+  secondary: "#1F3328", // forest — strong secondary fills
+  accent: "#F6C531", // yellow reserved for rare highlight / cta variant
 
-  // Text
-  foreground: '#1F3328',      // textPrimary
-  textPrimary: '#1F3328',
-  textSecondary: '#4A6B58',   // darkened for WCAG AA on cream bg (was #558367 @4.1)
-  textTertiary: '#5A7368',    // darkened for WCAG AA on cream bg (was #8A9E90 @2.68)
-  textOnDark: '#FFFFFF',
-  textOnYellow: '#12211A',
-  primaryForeground: '#FFFFFF',
+  // Backgrounds (panel = cream)
+  bg: "#FAF8F3",
+  background: "#FAF8F3",
+  contentBackground: "#FAF8F3",
+  surface: "#FFFFFF",
+  card: "#FFFFFF",
+  surfaceElevated: "#F0EDE6",
+  frame: "#1F3328", // rare dark chrome (marketing / auth band)
 
-  // Brand specific
-  brandDark: '#1F3328',
-  brandMuted: '#558367',
-  ctaYellow: '#F6C531',
-  ctaText: '#12211A',
+  // Text — ink ladder (match web --nabbi-fg*)
+  foreground: "#12211A",
+  textPrimary: "#12211A",
+  textSecondary: "#3D6050",
+  textTertiary: "#5A7D6A",
+  textOnDark: "#FAF8F3",
+  textOnYellow: "#12211A",
+  primaryForeground: "#FFFFFF", // CTA label on light
+  secondaryForeground: "#FAF8F3",
+  accentForeground: "#12211A",
 
-  // Navigation
-  navBarBg: '#1F3328',
-  navBarText: '#FFFFFF',
-  navBarIcon: '#FFFFFF',
-  tabBarBg: '#FFFFFF',
-  tabBarActive: '#1F3328',
-  tabBarInactive: '#558367',
+  // Brand primitives
+  brandDark: "#1F3328",
+  brandMuted: "#558367",
+  ctaYellow: "#F6C531",
+  ctaText: "#12211A",
+  accentText: "#558367",
+  accentFill: "#1F3328",
+
+  // Navigation / shell — light surface, not green slabs
+  navBarBg: "#FAF8F3",
+  navBarText: "#12211A",
+  navBarIcon: "#12211A",
+  tabBarBg: "#FAF8F3",
+  tabBarActive: "#3F7A58",
+  tabBarInactive: "#5A7D6A",
 
   // Inputs
-  inputBg: '#FFFFFF',
-  input: '#FFFFFF',           // Alias
-  inputBorder: 'rgba(85,131,103,0.35)',
-  inputText: '#1F3328',
-  placeholderText: '#5A7368',   // darkened for WCAG AA on white input (was #8A9E90)
+  inputBg: "#FFFFFF",
+  input: "#FFFFFF",
+  inputBorder: "#CCD8CE",
+  inputText: "#12211A",
+  placeholderText: "#5A7D6A",
 
-  // UI Elements
-  border: 'rgba(85,131,103,0.35)',
-  divider: 'rgba(85,131,103,0.2)',
-  chipBg: 'rgba(85,131,103,0.12)',
-  muted: 'rgba(85,131,103,0.12)', // Alias
-  chipText: '#1F3328',
-  mutedForeground: '#4A6B58',    // darkened for WCAG AA on cream bg (was #558367 @4.1)
-  chipActiveBg: '#1F3328',
-  chipActiveText: '#FFFFFF',
-  badgeBg: '#558367',
-  badgeText: '#FFFFFF',
-  cardBg: '#FFFFFF',
-  cardShadow: 'rgba(31,51,40,0.08)',
+  // UI — hairline ink, soft sage wash for chips only
+  border: "rgba(18,33,26,0.10)",
+  divider: "rgba(18,33,26,0.06)",
+  chipBg: "rgba(63,122,88,0.12)",
+  muted: "rgba(18,33,26,0.06)",
+  chipText: "#12211A",
+  mutedForeground: "#3D6050",
+  chipActiveBg: "#3F7A58",
+  chipActiveText: "#FFFFFF",
+  badgeBg: "#3F7A58",
+  badgeText: "#FFFFFF",
+  cardBg: "#FFFFFF",
+  cardShadow: "rgba(18,33,26,0.08)",
 
   // Status
-  error: '#C0392B',
-  destructive: '#C0392B',     // Alias
-  errorBg: 'rgba(192,57,43,0.08)',
-  success: '#558367',
-  successBg: 'rgba(85,131,103,0.1)',
-  successForeground: '#FFFFFF',
+  error: "#C0392B",
+  destructive: "#C0392B",
+  errorBg: "rgba(192,57,43,0.08)",
+  success: "#3F7A58",
+  successBg: "rgba(63,122,88,0.1)",
+  successForeground: "#FFFFFF",
 
   // Icons
-  iconPrimary: '#1F3328',
-  iconSecondary: '#4A6B58',   // darkened for WCAG AA on cream bg (was #558367)
-  iconMuted: '#5A7368',       // darkened for WCAG AA on cream bg (was #8A9E90)
-  white: '#FFFFFF',
-  black: '#12211A',
+  iconPrimary: "#12211A",
+  iconSecondary: "#3D6050",
+  iconMuted: "#5A7D6A",
+  white: "#FFFFFF",
+  black: "#12211A",
 };
 
 export const DarkTheme: typeof LightTheme = {
-  // Brand
-  primary: '#F6C531',         // In dark mode, yellow acts as primary brand highlight
-  secondary: '#88B89A',
-  accent: '#F6C531',
+  // Brand — vivid green CTA + black label (never green text on CTAs)
+  primary: "#4CAF6E",
+  secondary: "#558367",
+  accent: "#F6C531",
 
-  // Backgrounds
-  bg: '#0F1A14',
-  background: '#0F1A14',
-  contentBackground: '#0F1A14',
-  surface: '#1A2E22',
-  card: '#1A2E22',
-  surfaceElevated: '#22382A',
+  // Near-black elevation ladder (web dark 2026-11-24)
+  bg: "#121413",
+  background: "#121413",
+  contentBackground: "#121413",
+  surface: "#191B1A",
+  card: "#191B1A",
+  surfaceElevated: "#212423",
+  frame: "#0C0D0D",
 
-  // Text
-  foreground: '#FAF8F3',
-  textPrimary: '#FAF8F3',
-  textSecondary: '#88B89A',
-  textTertiary: '#5A7A65',
-  textOnDark: '#FAF8F3',
-  textOnYellow: '#12211A',
-  primaryForeground: '#12211A', // Dark text on light brand background
+  // Off-white text — never pure #FFF
+  foreground: "#ECEEED",
+  textPrimary: "#ECEEED",
+  textSecondary: "#A9AEAB",
+  textTertiary: "#8E9390",
+  textOnDark: "#ECEEED",
+  textOnYellow: "#12211A",
+  primaryForeground: "#000000", // CTA label on dark
+  secondaryForeground: "#FAF8F3",
+  accentForeground: "#12211A",
 
-  // Brand specific
-  brandDark: '#FAF8F3',
-  brandMuted: '#88B89A',
-  ctaYellow: '#F6C531',
-  ctaText: '#12211A',
+  brandDark: "#1F3328",
+  brandMuted: "#8CC4A0",
+  ctaYellow: "#F6C531",
+  ctaText: "#12211A",
+  accentText: "#8CC4A0",
+  accentFill: "#1F3328",
 
-  // Navigation
-  navBarBg: '#0A1210',
-  navBarText: '#FAF8F3',
-  navBarIcon: '#FAF8F3',
-  tabBarBg: '#1A2E22',
-  tabBarActive: '#F6C531',
-  tabBarInactive: '#88B89A',
+  // Shell chrome = frame, not forest canvas
+  navBarBg: "#121413",
+  navBarText: "#ECEEED",
+  navBarIcon: "#ECEEED",
+  tabBarBg: "#191B1A",
+  tabBarActive: "#4CAF6E",
+  tabBarInactive: "#8E9390",
 
-  // Inputs
-  inputBg: '#1A2E22',
-  input: '#1A2E22',
-  inputBorder: 'rgba(136,184,154,0.3)',
-  inputText: '#FAF8F3',
-  placeholderText: '#5A7A65',
+  inputBg: "#191B1A",
+  input: "#191B1A",
+  inputBorder: "rgba(255,255,255,0.14)",
+  inputText: "#ECEEED",
+  placeholderText: "#8E9390",
 
-  // UI Elements
-  border: 'rgba(136,184,154,0.25)',
-  divider: 'rgba(136,184,154,0.15)',
-  chipBg: 'rgba(136,184,154,0.15)',
-  muted: 'rgba(136,184,154,0.15)',
-  chipText: '#FAF8F3',
-  mutedForeground: '#88B89A',
-  chipActiveBg: '#F6C531',
-  chipActiveText: '#12211A',
-  badgeBg: '#88B89A',
-  badgeText: '#0F1A14',
-  cardBg: '#1A2E22',
-  cardShadow: 'rgba(0,0,0,0.3)',
+  border: "rgba(255,255,255,0.08)",
+  divider: "rgba(255,255,255,0.06)",
+  chipBg: "rgba(140,196,160,0.14)",
+  muted: "rgba(255,255,255,0.06)",
+  chipText: "#ECEEED",
+  mutedForeground: "#A9AEAB",
+  chipActiveBg: "#4CAF6E",
+  chipActiveText: "#000000",
+  badgeBg: "#4CAF6E",
+  badgeText: "#000000",
+  cardBg: "#191B1A",
+  cardShadow: "rgba(0,0,0,0.45)",
 
-  // Status
-  error: '#E57373',
-  destructive: '#E57373',
-  errorBg: 'rgba(229,115,115,0.1)',
-  success: '#88B89A',
-  successBg: 'rgba(136,184,154,0.1)',
-  successForeground: '#0F1A14',
+  error: "#F08080",
+  destructive: "#F08080",
+  errorBg: "rgba(240,128,128,0.14)",
+  success: "#4CAF6E",
+  successBg: "rgba(76,175,110,0.14)",
+  successForeground: "#000000",
 
-  // Icons
-  iconPrimary: '#FAF8F3',
-  iconSecondary: '#88B89A',
-  iconMuted: '#5A7A65',
-  white: '#FFFFFF',
-  black: '#12211A',
+  iconPrimary: "#ECEEED",
+  iconSecondary: "#A9AEAB",
+  iconMuted: "#8E9390",
+  white: "#FFFFFF",
+  black: "#12211A",
 };
 
 export type AppTheme = typeof LightTheme;
@@ -163,5 +169,5 @@ export const Colors = {
 
 export function useAppTheme(): AppTheme {
   const scheme = useColorScheme();
-  return scheme === 'dark' ? DarkTheme : LightTheme;
+  return scheme === "dark" ? DarkTheme : LightTheme;
 }

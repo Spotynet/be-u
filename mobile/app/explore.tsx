@@ -314,18 +314,18 @@ export default function Explore() {
           <TouchableOpacity
             style={[
               styles.nearMeButton,
-              {backgroundColor: useLocationFilter ? colors.accent : "rgba(255, 255, 255, 0.1)"},
+              {backgroundColor: useLocationFilter ? colors.secondary : "rgba(255, 255, 255, 0.1)"},
             ]}
             onPress={toggleNearMe}>
             <Ionicons
               name="locate-outline"
-              color={useLocationFilter ? colors.accentForeground : theme.white}
+              color={useLocationFilter ? colors.primaryForeground : theme.white}
               size={18}
             />
             <Text
               style={[
                 styles.nearMeText,
-                {color: useLocationFilter ? colors.accentForeground : theme.white},
+                {color: useLocationFilter ? colors.primaryForeground : theme.white},
               ]}>
               Cerca de mí
             </Text>

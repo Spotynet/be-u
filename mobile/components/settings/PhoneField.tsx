@@ -173,7 +173,7 @@ export function PhoneField({value, onChange, error}: PhoneFieldProps) {
   const borderColor = showError
     ? colors.error
     : pickerOpen
-    ? colors.accent
+    ? colors.secondary
     : colors.border;
 
   return (
@@ -280,7 +280,7 @@ export function PhoneField({value, onChange, error}: PhoneFieldProps) {
                     {item.name}
                   </Text>
                   <Text style={[s.countryDial, {color: colors.mutedForeground}]}>{item.dialCode}</Text>
-                  {active && <Ionicons name="checkmark" size={16} color={colors.accent} style={{marginLeft: 4}} />}
+                  {active && <Ionicons name="checkmark" size={16} color={colors.secondary} style={{marginLeft: 4}} />}
                 </TouchableOpacity>
               );
             }}

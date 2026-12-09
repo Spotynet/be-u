@@ -1,2 +1,2 @@
-// Stack route for notifications (hidden tab is not navigable in NativeTabs)
-export { default } from "./(tabs)/notificaciones";
+// Stack alias — deep links / pushes outside the tab navigator still resolve.
+export {default} from "./(tabs)/notificaciones";

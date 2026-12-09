@@ -971,7 +971,7 @@ export default function BookingScreen() {
       <AppHeader
         title="Nueva Reserva"
         showBackButton
-        backFallbackRoute="/(tabs)/explore"
+        backFallbackRoute="/explore"
         backgroundColor={colors.background}
         borderBottom={colors.border}
       />

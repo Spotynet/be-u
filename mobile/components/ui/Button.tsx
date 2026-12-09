@@ -1,11 +1,10 @@
 import React from "react";
 import {TouchableOpacity, Text, TouchableOpacityProps, StyleSheet} from "react-native";
-import {Colors} from "@/constants/theme";
-import {useColorScheme} from "@/hooks/use-color-scheme";
 import {useThemeVariant} from "@/contexts/ThemeVariantContext";
 
 interface ButtonProps extends TouchableOpacityProps {
-  variant?: "primary" | "secondary" | "outline";
+  /** primary = strong green + white (light) / black (dark); secondary; outline; cta = yellow */
+  variant?: "primary" | "secondary" | "outline" | "cta";
   size?: "sm" | "md" | "lg";
   children: React.ReactNode;
 }
@@ -15,21 +14,20 @@ export const Button = ({
   size = "md",
   children,
   style,
+  disabled,
   ...props
 }: ButtonProps) => {
-  const colorScheme = useColorScheme();
   const {colors} = useThemeVariant();
 
   const getButtonStyle = () => {
-    const baseStyle = [styles.base];
+    const baseStyle: object[] = [styles.base];
 
-    // Variant styles
     switch (variant) {
       case "primary":
-        baseStyle.push({backgroundColor: colors.accent});
+        baseStyle.push({backgroundColor: colors.primary});
         break;
       case "secondary":
-        baseStyle.push({backgroundColor: colors.primary});
+        baseStyle.push({backgroundColor: colors.secondary});
         break;
       case "outline":
         baseStyle.push({
@@ -38,9 +36,11 @@ export const Button = ({
           borderColor: colors.primary,
         });
         break;
+      case "cta":
+        baseStyle.push({backgroundColor: colors.ctaYellow});
+        break;
     }
 
-    // Size styles
     switch (size) {
       case "sm":
         baseStyle.push(styles.sm);
@@ -53,21 +53,29 @@ export const Button = ({
         break;
     }
 
+    if (disabled) {
+      baseStyle.push(styles.disabled);
+    }
+
     return baseStyle;
   };
 
   const getTextStyle = () => {
-    const textStyle = [styles.text];
+    const textStyle: object[] = [styles.text];
 
     switch (variant) {
       case "primary":
-        textStyle.push({color: colors.accentForeground});
-        break;
-      case "secondary":
+        // Always neutral label from tokens (white light / black dark) — never green
         textStyle.push({color: colors.primaryForeground});
         break;
+      case "secondary":
+        textStyle.push({color: colors.secondaryForeground});
+        break;
       case "outline":
-        textStyle.push({color: colors.primary});
+        textStyle.push({color: colors.textPrimary});
+        break;
+      case "cta":
+        textStyle.push({color: colors.ctaText});
         break;
     }
 
@@ -75,7 +83,11 @@ export const Button = ({
   };
 
   return (
-    <TouchableOpacity style={[...getButtonStyle(), style]} {...props}>
+    <TouchableOpacity
+      style={[...getButtonStyle(), style]}
+      disabled={disabled}
+      activeOpacity={0.85}
+      {...props}>
       <Text style={getTextStyle()}>{children}</Text>
     </TouchableOpacity>
   );
@@ -86,6 +98,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     justifyContent: "center",
     alignItems: "center",
+    minHeight: 44,
   },
   sm: {
     paddingHorizontal: 12,
@@ -100,6 +113,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   text: {
-    fontWeight: "500",
+    fontWeight: "600",
+  },
+  disabled: {
+    opacity: 0.5,
   },
 });

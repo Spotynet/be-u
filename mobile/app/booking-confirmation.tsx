@@ -37,7 +37,7 @@ export default function BookingConfirmationScreen() {
   };
 
   const handleBookAnother = () => {
-    router.push("/(tabs)/explore");
+    router.push("/explore");
   };
 
   return (

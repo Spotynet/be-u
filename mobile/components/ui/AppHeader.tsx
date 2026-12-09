@@ -27,7 +27,7 @@ export interface AppHeaderProps {
   rightExtra?: ReactNode;
   /** Estilo del contenedor del header */
   style?: ViewStyle;
-  /** Fondo del header (por defecto colors.background) */
+  /** Fondo del header (por defecto panel/cream — colors.bg) */
   backgroundColor?: string;
   /** Borde inferior: si true usa colors.border; si string usa ese color; si false no borde */
   borderBottom?: boolean | string;
@@ -98,7 +98,7 @@ export function AppHeader({
         fontSize: 17,
         fontWeight: "700",
         textAlign: "center",
-        color: colors.navBarText,
+        color: colors.textPrimary,
       },
       right: {
         flex: 1,
@@ -119,10 +119,15 @@ export function AppHeader({
     }
   };
 
-  const bg = backgroundColor ?? colors.navBarBg;
+  const bg = backgroundColor ?? colors.bg;
   const borderColor =
-    borderBottom === false ? undefined : typeof borderBottom === "string" ? borderBottom : colors.border;
-  
+    borderBottom === false
+      ? undefined
+      : typeof borderBottom === "string"
+        ? borderBottom
+        : colors.border;
+  const iconColor = colors.iconPrimary;
+
   return (
     <View
       style={[
@@ -145,7 +150,11 @@ export function AppHeader({
               onPress={handleBack}
               activeOpacity={0.7}
               hitSlop={{top: 12, bottom: 12, left: 12, right: 12}}>
-              <Ionicons name={backButtonCircle ? "chevron-back" : "arrow-back"} size={APP_HEADER_ICON_SIZE} color={colors.navBarText} />
+              <Ionicons
+                name={backButtonCircle ? "chevron-back" : "arrow-back"}
+                size={APP_HEADER_ICON_SIZE}
+                color={iconColor}
+              />
             </TouchableOpacity>
           )}
         </View>
