@@ -7,10 +7,11 @@
 #### Credenciales AWS S3:
 
 ```python
-AWS_ACCESS_KEY_ID = 'AKIAXBZV5BYXMHMUVG4S'
-AWS_SECRET_ACCESS_KEY = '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'
-AWS_STORAGE_BUCKET_NAME = 'stg-be-u'
-AWS_S3_REGION_NAME = 'us-east-2'
+# Load from environment / backend/.env — never commit real keys
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID", "")
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "stg-be-u")
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "us-east-2")
 ```
 
 #### Dependencias Instaladas:

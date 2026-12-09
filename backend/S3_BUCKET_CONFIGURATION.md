@@ -76,7 +76,7 @@ CORS permite que tu app móvil acceda a los archivos:
 
 ## 🔑 **Permisos IAM del Usuario**
 
-Tu usuario IAM (`AKIAXBZV5BYXMHMUVG4S`) necesita estos permisos:
+Tu usuario IAM (access key id from env / IAM console — never commit real keys) necesita estos permisos:
 
 ```json
 {
@@ -100,11 +100,11 @@ Tu usuario IAM (`AKIAXBZV5BYXMHMUVG4S`) necesita estos permisos:
 ## 🛠️ **Configuración Backend (Ya Aplicada)**
 
 ```python
-# settings.py
-AWS_ACCESS_KEY_ID = 'AKIAXBZV5BYXMHMUVG4S'
-AWS_SECRET_ACCESS_KEY = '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'
-AWS_STORAGE_BUCKET_NAME = 'stg-be-u'
-AWS_S3_REGION_NAME = 'us-east-2'
+# settings.py — load from environment only; never hardcode secrets
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID", "")
+AWS_SECRET_ACCESS_KEY = os.environ.get("AWS_SECRET_ACCESS_KEY", "")
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME", "stg-be-u")
+AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME", "us-east-2")
 AWS_DEFAULT_ACL = None  # ✅ Importante: No usar ACLs
 AWS_QUERYSTRING_AUTH = True  # ✅ Usar URLs firmadas
 ```

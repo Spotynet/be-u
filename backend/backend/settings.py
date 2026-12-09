@@ -408,16 +408,9 @@ STORAGES = {
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = True
 
-# Google Calendar API Configuration
-# For production, use environment variables. For development, these defaults are used.
-GOOGLE_CLIENT_ID = os.environ.get(
-    'GOOGLE_CLIENT_ID',
-    '879560491497-s56do4r3tbr4ooarmv6uulje9ek2p3c8.apps.googleusercontent.com'
-)
-GOOGLE_CLIENT_SECRET = os.environ.get(
-    'GOOGLE_CLIENT_SECRET',
-    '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'
-)
+# Google Calendar / OAuth — set via environment only (never commit real secrets).
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '')
 GOOGLE_REDIRECT_URI = os.environ.get(
     'GOOGLE_REDIRECT_URI',
     'http://localhost:8000/api/calendar/callback/'
